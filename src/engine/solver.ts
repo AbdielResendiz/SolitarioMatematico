@@ -17,6 +17,7 @@ import {
   canPlaceOnFoundation,
   canRecycleStock,
   drawFromStock,
+  getCoveredTargetIndex,
   getFoundationGroup,
   getSourceCard,
   moveToTableau,
@@ -54,12 +55,20 @@ export function listMoves(state: GameState, options: { prune?: boolean } = {}): 
   const moves: Move[] = []
   if (state.status !== 'playing') return moves
 
+  // A target covered only by operations of its value rises (or moves) together with them
+  const coveredTargets: CardSource[] = state.tableau.flatMap((_, columnIndex): CardSource[] => {
+    const cardIndex = getCoveredTargetIndex(state, columnIndex)
+    return cardIndex === null ? [] : [{ type: 'tableau', columnIndex, cardIndex }]
+  })
+
   const sources: CardSource[] = [
     ...state.tableau.map((_, columnIndex): CardSource => ({ type: 'tableau', columnIndex })),
+    ...coveredTargets,
     { type: 'waste' },
   ]
 
-  // Column/waste -> foundation (top card; tableau operations lift their whole same-value run)
+  // Column/waste -> foundation (top card; tableau operations lift their whole same-value run;
+  // a covered target lifts with the operations on it)
   for (const source of sources) {
     let emptySlotUsed = false
     for (let slot = 0; slot < state.foundations.length; slot++) {
@@ -90,7 +99,7 @@ export function listMoves(state: GameState, options: { prune?: boolean } = {}): 
       tableauSources.push({ type: 'tableau', columnIndex, cardIndex: i })
     }
   })
-  tableauSources.push({ type: 'waste' })
+  tableauSources.push(...coveredTargets, { type: 'waste' })
 
   for (const source of tableauSources) {
     let emptyColUsed = false

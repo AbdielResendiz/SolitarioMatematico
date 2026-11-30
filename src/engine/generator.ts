@@ -53,18 +53,38 @@ type ScheduleEvent = { kind: 'target'; index: number } | { kind: 'op'; card: Ope
  * drawn. The whole winning line then needs a single pass through the stock, whatever
  * `maxRecycles` is, and a card can never be stranded in the waste for lack of an open pile.
  * Ops of late targets always stay in the tableau.
+ *
+ * With `exactStock` (from `columnSizes`, see `getExactStockSize`) exactly that many go to the stock,
+ * so the tableau holds exactly the configured number of cards.
  */
 function getStockCandidates(
   allOps: readonly TaggedOp[],
   foundationSlots: number,
   rng: RandomFn,
+  exactStock: number | null,
 ): TaggedOp[] {
   const firstWaveOps = allOps.filter((op) => op.targetIndex < foundationSlots)
-  const reserve = Math.min(
-    Math.max(6, Math.floor(allOps.length * 0.3)),
-    Math.floor(firstWaveOps.length * 0.6),
-  )
+  const reserve =
+    exactStock ??
+    Math.min(Math.max(6, Math.floor(allOps.length * 0.3)), Math.floor(firstWaveOps.length * 0.6))
   return shuffle(firstWaveOps, rng).slice(0, reserve)
+}
+
+/**
+ * Stock size that leaves exactly `sum(columnSizes)` cards for the tableau, or `null` when the config
+ * has no `columnSizes` or this deal cannot fit them (the stock must get between 1 and all of the
+ * first-wave ops); the deal then uses the default stock size and staircase columns.
+ */
+function getExactStockSize(
+  config: DifficultyConfig,
+  allOps: readonly TaggedOp[],
+): number | null {
+  const sizes = config.columnSizes
+  if (!sizes || sizes.length !== config.tableauColumns) return null
+  const tableauSize = sizes.reduce((acc, n) => acc + n, 0)
+  const stock = config.totalTargets + allOps.length - tableauSize
+  const firstWaveCount = allOps.filter((op) => op.targetIndex < config.foundationSlots).length
+  return stock >= 1 && stock <= firstWaveCount ? stock : null
 }
 
 /**
@@ -213,8 +233,9 @@ function buildSchedule(
  *
  * Cards are dealt latest-first, so each column ends up listed in event order and the next card the
  * line needs is always the top of its column: no card ever sits above one that must be played
- * earlier, which is what makes the tableau winnable. Column sizes follow a staircase (taller to the
- * right) quota, and the deepest cards go one per column so none is left empty.
+ * earlier, which is what makes the tableau winnable. Column sizes are exactly `columnSizes` when it
+ * matches the number of cards, otherwise they follow a staircase (taller to the right) quota; the
+ * deepest cards go one per column so none is left empty.
  *
  * Opening limit: a target with index >= `maxOpeningTargets` must not end up face-up. After dealing
  * one, the following cards go onto that same column until an op (or an opening target) covers it.
@@ -229,13 +250,54 @@ function dealColumns(
 ): Card[][] {
   const columnCount = config.tableauColumns
   const opening = Math.min(config.maxOpeningTargets, config.foundationSlots)
+  const coversAt = (k: number) => {
+    const e = events[k]
+    return e.kind === 'op' || e.index < opening
+  }
+  // Cards that must go on one column when dealing starts at event `k`: 1 for a covering card, or an
+  // uncovered target plus the following cards up to (and including) the first covering one
+  const blockSize = (k: number) => {
+    let size = 1
+    while (!coversAt(k - size + 1) && k - size >= 0) size++
+    return size
+  }
+  // Sizes of the blocks dealt after event `k` (events k-1 down to 0)
+  const blocksBefore = (k: number) => {
+    const blocks: number[] = []
+    for (let i = k - 1; i >= 0; i -= blocks[blocks.length - 1]) blocks.push(blockSize(i))
+    return blocks
+  }
+  // Best-fit decreasing: whether `blocks` fit in columns with `space` cards left
+  const canPack = (space: readonly number[], blocks: readonly number[]) => {
+    const left = [...space]
+    for (const block of [...blocks].sort((a, b) => b - a)) {
+      let best = -1
+      for (let i = 0; i < left.length; i++) {
+        if (left[i] >= block && (best < 0 || left[i] < left[best])) best = i
+      }
+      if (best < 0) return false
+      left[best] -= block
+    }
+    return true
+  }
 
-  // Staircase quotas: weight i + 2, remainders go to the rightmost (tallest) columns
-  const weights = Array.from({ length: columnCount }, (_, i) => i + 2)
-  const weightSum = weights.reduce((acc, w) => acc + w, 0)
-  const quota = weights.map((w) => Math.floor((w / weightSum) * events.length))
-  for (let i = 0, left = events.length - quota.reduce((a, b) => a + b, 0); left > 0; i++, left--) {
-    quota[columnCount - 1 - (i % columnCount)]++
+  // Exact quotas from `columnSizes` when they match this deal; otherwise staircase quotas
+  // (weight i + 2, remainders go to the rightmost, tallest, columns)
+  const sizes = config.columnSizes
+  const exact =
+    sizes !== undefined &&
+    sizes.length === columnCount &&
+    sizes.reduce((acc, n) => acc + n, 0) === events.length
+  let quota: number[]
+  if (exact) {
+    quota = [...sizes]
+  } else {
+    const weights = Array.from({ length: columnCount }, (_, i) => i + 2)
+    const weightSum = weights.reduce((acc, w) => acc + w, 0)
+    quota = weights.map((w) => Math.floor((w / weightSum) * events.length))
+    for (let i = 0, left = events.length - quota.reduce((a, b) => a + b, 0); left > 0; i++, left--) {
+      quota[columnCount - 1 - (i % columnCount)]++
+    }
   }
 
   const columns: Card[][] = Array.from({ length: columnCount }, () => [])
@@ -243,19 +305,35 @@ function dealColumns(
   for (let t = events.length - 1; t >= 0; t--) {
     const event = events[t]
     const card: Card = event.kind === 'target' ? targets[event.index] : event.card
-    const covers = event.kind === 'op' || event.index < opening
+    const covers = coversAt(t)
 
     let column = uncovered
     if (column < 0) {
-      const empties = columns.flatMap((col, i) => (col.length === 0 ? [i] : []))
+      // With exact sizes, the block starting here (an uncovered target plus every card forced onto
+      // it until one covers it) must fit in the column, and the blocks still to deal must fit too
+      let fits = (_: number) => true
+      if (exact) {
+        const need = blockSize(t)
+        const rest = blocksBefore(t - need + 1)
+        fits = (i: number) => {
+          if (quota[i] < need) return false
+          const after = [...quota]
+          after[i] -= need
+          return canPack(after, rest)
+        }
+      }
+
+      const empties = columns.flatMap((col, i) => (col.length === 0 && fits(i) ? [i] : []))
       if (empties.length > 0) {
         // First cards dealt (the deepest ones): one per column, so no column ends up empty
         column = empties[Math.floor(rng() * empties.length)]
       } else {
-        const weightsLeft = quota.map((q) => Math.max(q, 0))
+        const weightsLeft = quota.map((q, i) => (fits(i) ? Math.max(q, 0) : 0))
         const sum = weightsLeft.reduce((a, b) => a + b, 0)
         if (sum === 0) {
-          column = Math.floor(rng() * columnCount)
+          column = exact
+            ? quota.indexOf(Math.max(...quota))
+            : Math.floor(rng() * columnCount)
         } else {
           let roll = rng() * sum
           column = weightsLeft.findIndex((w) => (roll -= w) < 0)
@@ -361,7 +439,12 @@ function dealGame(
     }
   })
 
-  const stockOps = getStockCandidates(allOps, config.foundationSlots, rng)
+  const stockOps = getStockCandidates(
+    allOps,
+    config.foundationSlots,
+    rng,
+    getExactStockSize(config, allOps),
+  )
   const stockOpIds = new Set(stockOps.map((op) => op.card.id))
   const stockLeft = targets.map((_, idx) => stockOps.filter((op) => op.targetIndex === idx).length)
   const tableauOps = targets.map((_, idx) =>
@@ -464,6 +547,10 @@ export function createGameWithInfo(
   for (let attempt = 1; attempt <= MAX_DEAL_ATTEMPTS; attempt++) {
     const state = dealGame(difficulty, config, config.dealDisorder, rng)
     if (!verify) return { state, attempts: attempt, usedFallback: false }
+    // A deal must open with at least one target card face-up (empty columns accept any card, so a
+    // deal without one can still be winnable, but it starts with nothing to do)
+    const hasOpeningTarget = state.tableau.some((col) => col[col.length - 1]?.kind === 'target')
+    if (!hasOpeningTarget) continue
     if (solve(state, { nodeLimit: VERIFY_NODE_LIMIT, directOnly: true }).result === 'win') {
       return { state, attempts: attempt, usedFallback: false }
     }
@@ -485,7 +572,7 @@ export function createGameWithInfo(
  * winning line and `dealColumns` deals the tableau so that line works. With `dealDisorder` > 0 the
  * line is randomised and some targets are swapped to other depths (`swapDepths`), which makes
  * traps (e.g. a late target showing early) but can make the deal unwinnable. So each such deal is
- * checked with `solve` (perfect information, `directOnly`, never unlocking the bonus): one not
+ * required to show at least one target face-up and checked with `solve` (perfect information, `directOnly`, never unlocking the bonus): one not
  * proven a `win` within `VERIFY_NODE_LIMIT` nodes is discarded and a new one dealt with the same
  * `rng` (deterministic for a seeded one), up to `MAX_DEAL_ATTEMPTS` times. If all fail, the ordered
  * deal (`dealDisorder` 0) is used, winnable by construction.

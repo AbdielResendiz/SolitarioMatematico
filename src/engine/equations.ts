@@ -10,16 +10,19 @@ export type RandomFn = () => number
 
 /**
  * Per-difficulty settings. Invariants the generator relies on: `foundationSlots >= 2`,
- * `totalTargets >= foundationSlots`, `tableauColumns` in 4..8, `minCardsPerTarget >= 4`.
+ * `totalTargets >= foundationSlots`, `tableauColumns` in 4..8, `minCardsPerTarget >= 4`, and if
+ * `columnSizes` is set it must leave some first-wave operations for the stock (see its doc).
  * Having more targets than slots means piles must be completed to free a space for the rest.
  */
 export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
   easy: {
-    totalTargets: 6,
+    totalTargets: 8,
     foundationSlots: 5,
     minCardsPerTarget: 4,
     maxCardsPerTarget: 5,
     tableauColumns: 5,
+    // 33 cards on the table; 8 targets of 4-5 cards (40-48 cards) leave 7-15 for the stock
+    columnSizes: [5, 6, 7, 7, 8],
     operatorWeights: {
       '+': 50,
       '-': 50,
@@ -35,11 +38,12 @@ export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
     dealDisorder: 0.2,
   },
   medium: {
-    totalTargets: 7,
+    totalTargets: 8,
     foundationSlots: 5,
     minCardsPerTarget: 4,
     maxCardsPerTarget: 5,
     tableauColumns: 5,
+    columnSizes: [5, 6, 7, 7, 8],
     operatorWeights: {
       '+': 37.5,
       '-': 37.5,

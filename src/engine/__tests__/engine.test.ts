@@ -134,9 +134,9 @@ describe('equations & generator', () => {
     expect(evaluateOperation(30, '÷', 6)).toBe(5)
   })
 
-  it('uses 6 targets in easy, 7 in medium, and 9 in hard, always more than foundation slots', () => {
-    expect(DIFFICULTY_CONFIGS.easy.totalTargets).toBe(6)
-    expect(DIFFICULTY_CONFIGS.medium.totalTargets).toBe(7)
+  it('uses 8 targets in easy and medium, and 9 in hard, always more than foundation slots', () => {
+    expect(DIFFICULTY_CONFIGS.easy.totalTargets).toBe(8)
+    expect(DIFFICULTY_CONFIGS.medium.totalTargets).toBe(8)
     expect(DIFFICULTY_CONFIGS.hard.totalTargets).toBe(9)
     for (const config of Object.values(DIFFICULTY_CONFIGS)) {
       expect(config.totalTargets).toBeGreaterThan(config.foundationSlots)
@@ -666,7 +666,7 @@ describe('rules', () => {
       history: [],
     })
 
-    it('rejects operations (single or grouped) and accepts a target card', () => {
+    it('accepts any card: single operations, operation groups and target cards', () => {
       const state = withEmptyFirstColumn(
         [
           [makeOp('a', 5), makeOp('b', 5)],
@@ -677,11 +677,22 @@ describe('rules', () => {
       )
 
       // Single operation, operation group, and operation from the waste
-      expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 3 }, 0)).toBe(false)
-      expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 1, cardIndex: 0 }, 0)).toBe(false)
-      expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 1 }, 0)).toBe(false)
-      expect(canMoveToTableau(state, { type: 'waste' }, 0)).toBe(false)
-      expect(moveToTableau(state, { type: 'tableau', columnIndex: 3 }, 0).moved).toBe(false)
+      expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 3 }, 0)).toBe(true)
+      expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 1, cardIndex: 0 }, 0)).toBe(true)
+      expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 1 }, 0)).toBe(true)
+      expect(canMoveToTableau(state, { type: 'waste' }, 0)).toBe(true)
+
+      const single = moveToTableau(state, { type: 'tableau', columnIndex: 3 }, 0)
+      expect(single.moved).toBe(true)
+      expect(single.state.tableau[0].map((c) => c.id)).toEqual(['single'])
+
+      const group = moveToTableau(state, { type: 'tableau', columnIndex: 1, cardIndex: 0 }, 0)
+      expect(group.moved).toBe(true)
+      expect(group.state.tableau[0].map((c) => c.id)).toEqual(['a', 'b'])
+
+      const fromWaste = moveToTableau(state, { type: 'waste' }, 0)
+      expect(fromWaste.moved).toBe(true)
+      expect(fromWaste.state.tableau[0].map((c) => c.id)).toEqual(['w'])
 
       // A target card on top of a column is accepted and reveals the card below it
       expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 2 }, 0)).toBe(true)
@@ -778,6 +789,22 @@ describe('createGame respects the difficulty config', () => {
         label,
       ).toBe(true)
     }
+  })
+
+  it('deals exactly 5/6/7/7/8 cards in easy and medium (also in the ordered deal), with a stock left', () => {
+    for (const difficulty of ['easy', 'medium'] as const) {
+      expect(DIFFICULTY_CONFIGS[difficulty].columnSizes).toEqual([5, 6, 7, 7, 8])
+      for (let seed = 1; seed <= 40; seed++) {
+        for (const overrides of [{}, { dealDisorder: 0 }]) {
+          const game = createGame(difficulty, createSeededRng(seed * 2741), { overrides })
+          const label = `${difficulty} seed=${seed} disorder=${JSON.stringify(overrides)}`
+          expect(game.tableau.slice(0, -1).map((col) => col.length), label).toEqual([5, 6, 7, 7, 8])
+          expect(game.stock.length, label).toBeGreaterThan(0)
+        }
+      }
+    }
+    // Hard has no fixed sizes and keeps the staircase
+    expect(DIFFICULTY_CONFIGS.hard.columnSizes).toBeUndefined()
   })
 
   it('opens with at most maxOpeningTargets targets face-up and always offers a first move', () => {
@@ -998,9 +1025,9 @@ describe('bonus column', () => {
     expect(fromWaste.state.waste).toHaveLength(0)
   })
 
-  it('normal empty columns still reject operations after unlocking', () => {
+  it('normal empty columns also accept operations after unlocking', () => {
     const state = withColumns([[makeOp('a', 5)], []], { bonusColumnUnlocked: true })
-    expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 0 }, 1)).toBe(false)
+    expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 0 }, 1)).toBe(true)
     expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 0 }, bonusIndex)).toBe(true)
   })
 
@@ -1054,8 +1081,12 @@ describe('bonus column', () => {
         noMoves([[makeOp('hidden', 7, false), makeOp('a', 5)]], { bonusColumnUnlocked: true }),
       ),
     ).toBe(true)
-    // ...but not while the bonus column is locked
-    expect(hasAvailableMoves(noMoves([[makeOp('hidden', 7, false), makeOp('a', 5)]]))).toBe(false)
+    // ...also into an empty normal column while the bonus column is locked
+    expect(hasAvailableMoves(noMoves([[makeOp('hidden', 7, false), makeOp('a', 5)]]))).toBe(true)
+    // ...but not with the bonus column locked and no empty normal column
+    const full = base.tableau.slice(0, -1).map((_, i) => [makeOp(`x${i}`, 30 + i)])
+    full[0] = [makeOp('hidden', 7, false), makeOp('a', 5)]
+    expect(hasAvailableMoves(noMoves(full))).toBe(false)
   })
 
   it('hasAvailableMoves tries the whole same-value group, which may uncover a face-down card', () => {
@@ -1199,5 +1230,112 @@ describe('bonus foundation slot', () => {
     }
     expect(hasAvailableMoves(withTarget)).toBe(false)
     expect(hasAvailableMoves({ ...withTarget, bonusSlotUnlocked: true })).toBe(true)
+  })
+})
+
+describe('stacking on a target card in the tableau', () => {
+  const base = createGame('easy', createSeededRng(31))
+  const target6 = (requiredCards = 4): TargetCard => ({
+    kind: 'target',
+    id: 't6',
+    targetValue: 6,
+    requiredCards,
+    faceUp: true,
+  })
+  /** `columns` fill the first columns (the rest stay empty); empty foundations, stock and waste. */
+  const withColumns = (columns: Card[][], overrides: Partial<GameState> = {}): GameState => ({
+    ...base,
+    tableau: base.tableau.map((_, i) => columns[i] ?? []),
+    foundations: base.foundations.map(() => null),
+    completedFoundations: [],
+    stock: [],
+    waste: [],
+    history: [],
+    score: 0,
+    ...overrides,
+  })
+
+  it('accepts operations (single, group or from the waste) whose value is the target value', () => {
+    const state = withColumns(
+      [
+        [makeOp('hidden', 9, false), target6()],
+        [makeOp('h2', 3, false), makeOp('a', 6), makeOp('b', 6)],
+        [makeOp('other', 7)],
+      ],
+      { waste: [makeOp('w', 6)] },
+    )
+
+    expect(canMoveToTableau(state, { type: 'tableau', columnIndex: 2 }, 0)).toBe(false)
+    expect(canMoveToTableau(state, { type: 'waste' }, 0)).toBe(true)
+
+    const group = moveToTableau(state, { type: 'tableau', columnIndex: 1, cardIndex: 1 }, 0)
+    expect(group.moved).toBe(true)
+    expect(group.state.tableau[0].map((c) => c.id)).toEqual(['hidden', 't6', 'a', 'b'])
+    expect(group.state.tableau[0].slice(2).every((c) => c.kind === 'operation' && c.resultRevealed)).toBe(
+      true,
+    )
+    expect(group.state.tableau[1][0].faceUp).toBe(true)
+
+    // More of the same value keep stacking on top
+    expect(canMoveToTableau(group.state, { type: 'waste' }, 0)).toBe(true)
+  })
+
+  it('a covered target rises with its operations to an empty slot, and they count for the pile', () => {
+    const state = withColumns([[makeOp('hidden', 9, false), target6(), makeOp('a', 6), makeOp('b', 6)]])
+    const source: CardSource = { type: 'tableau', columnIndex: 0, cardIndex: 1 }
+
+    expect(canPlaceOnFoundation(state, source, 0)).toBe(true)
+    const result = placeOnFoundation(state, source, 0)
+    expect(result.moved).toBe(true)
+    expect(result.targetPlaced).toBe(true)
+    expect(result.cardsMoved).toBe(3)
+    expect(result.state.foundations[0]?.stackedCards.map((c) => c.id)).toEqual(['a', 'b'])
+    expect(result.state.tableau[0].map((c) => c.id)).toEqual(['hidden'])
+    expect(result.state.tableau[0][0].faceUp).toBe(true)
+    expect(result.state.score).toBe(25 + 2 * 50)
+  })
+
+  it('completes and clears the pile at once when all its cards were stacked on it', () => {
+    const state = withColumns([
+      [target6(2), makeOp('a', 6), makeOp('b', 6)],
+      [makeOp('x', 5)],
+    ])
+    const result = placeOnFoundation(state, { type: 'tableau', columnIndex: 0, cardIndex: 0 }, 0)
+    expect(result.moved).toBe(true)
+    expect(result.foundationCleared).toBe(true)
+    expect(result.state.foundations[0]).toBeNull()
+    expect(result.state.completedFoundations).toHaveLength(1)
+    expect(result.state.score).toBe(25 + 2 * 50 + 150)
+  })
+
+  it('moves a target with its operations to an empty column, never onto other cards', () => {
+    const state = withColumns([
+      [makeOp('hidden', 9, false), target6(), makeOp('a', 6)],
+      [makeOp('y', 6)],
+    ])
+    const source: CardSource = { type: 'tableau', columnIndex: 0, cardIndex: 1 }
+
+    expect(canMoveToTableau(state, source, 1)).toBe(false)
+    const moved = moveToTableau(state, source, 2)
+    expect(moved.moved).toBe(true)
+    expect(moved.state.tableau[2].map((c) => c.id)).toEqual(['t6', 'a'])
+    expect(moved.state.tableau[0][0].faceUp).toBe(true)
+  })
+
+  it('does not lift a target covered by a card of another value', () => {
+    const state = withColumns([[target6(), makeOp('a', 6), makeOp('z', 8)]])
+    const source: CardSource = { type: 'tableau', columnIndex: 0, cardIndex: 0 }
+    expect(canPlaceOnFoundation(state, source, 0)).toBe(false)
+    expect(canMoveToTableau(state, source, 1)).toBe(false)
+  })
+
+  it('hasAvailableMoves counts lifting a covered target as the only move left', () => {
+    // Every other normal column holds an unrelated card, so nothing else can move
+    const others = base.tableau.slice(1, -1).map((_, i) => [makeOp(`x${i}`, 40 + i)])
+    const state = withColumns([[target6(), makeOp('a', 6)], ...others])
+    expect(hasAvailableMoves(state)).toBe(true)
+    // With a card of another value on it, it is stuck
+    const blocked = withColumns([[target6(), makeOp('a', 6), makeOp('z', 8)], ...others])
+    expect(hasAvailableMoves(blocked)).toBe(false)
   })
 })

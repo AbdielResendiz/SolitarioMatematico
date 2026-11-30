@@ -116,9 +116,7 @@ export function Board({
   // What would be moved: the card being dragged, or else the selected one
   const activeSource = activeDrag?.source ?? selectedSource
   const columnCount = state.tableau.length
-  const emptyColumnRule = state.bonusColumnUnlocked
-    ? `Una columna vacía solo acepta cartas de ${iconLabel} (salvo la columna extra).`
-    : `Una columna vacía solo acepta cartas de ${iconLabel}.`
+  const emptyColumnRule = 'Una columna vacía acepta cualquier carta.'
 
   return (
     <DndContext
@@ -153,7 +151,7 @@ export function Board({
               : highlightedCard
                 ? highlightedCard.kind === 'target'
                   ? `Carta de ${iconLabel} (${highlightedCard.targetValue}) — colócala en un espacio vacío de arriba o en una columna vacía.`
-                  : `Carta (${formatCardLabel(highlightedCard)}) — apílala en su pila objetivo o sobre otra igual${state.bonusColumnUnlocked ? ', o llévala a la columna extra vacía' : ''}. ${emptyColumnRule}`
+                  : `Carta (${formatCardLabel(highlightedCard)}) — apílala en su pila objetivo, sobre su carta objetivo, sobre otra igual o en una columna vacía.`
                 : isStuck
                   ? 'Sin movimientos disponibles: deshaz una jugada o empieza otra partida.'
                   : `Sube las cartas de ${iconLabel} arriba y apila las operaciones con el mismo resultado. ${emptyColumnRule}`}
@@ -245,9 +243,8 @@ export function Board({
                   card={card}
                   theme={theme}
                   isOverlay
-                  showCascadeHeader={
-                    idx < activeDrag.cards.length - 1 && card.kind === 'operation'
-                  }
+                  showCascadeHeader={idx < activeDrag.cards.length - 1}
+                  progress={card.kind === 'target' ? activeDrag.cards.length - 1 : 0}
                 />
               </div>
             ))}

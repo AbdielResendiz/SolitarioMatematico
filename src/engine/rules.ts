@@ -84,11 +84,16 @@ export function getMovableCards(state: GameState, source: CardSource): Card[] {
     return slice
   }
 
-  // Multiple cards can only move together if all are face-up operation cards with the same value
+  // A target card moves together with the operations stacked on it in the column
   const first = slice[0]
-  if (first.kind !== 'operation') {
-    return []
+  if (first.kind === 'target') {
+    const allMatch = slice
+      .slice(1)
+      .every((c) => c.faceUp && c.kind === 'operation' && c.value === first.targetValue)
+    return allMatch ? slice : []
   }
+
+  // Otherwise multiple cards can only move together if all are face-up operations with the same value
 
   if (
     slice.some(
@@ -207,6 +212,7 @@ export function getFoundationGroup(
  * Whether the card(s) at `source` can be placed on foundation slot `slotIndex`.
  * Target cards need an empty slot; operations need an active slot with matching
  * `targetValue` and spare capacity. The bonus slot rejects everything while locked. Tableau operations may lift as a same-value group.
+ * A tableau target may have operations of its value stacked on it: they rise with it.
  */
 export function canPlaceOnFoundation(
   state: GameState,
@@ -228,13 +234,10 @@ export function canPlaceOnFoundation(
   if (source.type === 'tableau') {
     const col = state.tableau[source.columnIndex]
     if (!col || col.length === 0) return false
-    // Target cards can only be lifted from the top of a column
+    // A target card lifts from the top of a column, or together with the operations of its value
+    // stacked on it (see `getMovableCards`)
     const chosen = col[source.cardIndex ?? col.length - 1]
-    if (
-      chosen?.kind === 'target' &&
-      source.cardIndex !== undefined &&
-      source.cardIndex !== col.length - 1
-    ) {
+    if (chosen?.kind === 'target' && getMovableCards(state, source).length === 0) {
       return false
     }
   }
@@ -268,6 +271,9 @@ export function canPlaceOnFoundation(
  * From the tableau, a same-value group (see `getFoundationGroup`) lifts together, taking
  * `min(group size, requiredCards - stackedCards.length)` cards from the end of the column;
  * the rest stay. Scores `POINTS_PER_STACK` per card lifted plus one completion bonus.
+ * A tableau target rises with the operations stacked on it in the column: it opens the pile with
+ * them already stacked (`POINTS_FOR_TARGET` plus `POINTS_PER_STACK` each), and if they are all its
+ * required cards the pile completes and clears at once (with the completion bonus).
  * The new top card of the source column is flipped face-up, as before.
  * Returns `{ moved: false }` if the placement is invalid.
  */
@@ -291,7 +297,10 @@ export function placeOnFoundation(
     const group = getFoundationGroup(state, source)!
     groupCards = group.cards.slice(-capacity)
   }
-  const liftedCount = source.type === 'tableau' && card.kind === 'operation' ? groupCards.length : 1
+  // A tableau target takes the operations stacked on it
+  const targetGroup = card.kind === 'target' ? getMovableCards(state, source) : []
+  const liftedCount =
+    source.type !== 'tableau' ? 1 : card.kind === 'operation' ? groupCards.length : targetGroup.length
 
   // Remove card(s) from source
   let nextTableau = state.tableau
@@ -321,12 +330,21 @@ export function placeOnFoundation(
   let cardsMoved = 1
 
   if (card.kind === 'target') {
-    nextFoundations[slotIndex] = {
-      targetCard: { ...card, faceUp: true },
-      stackedCards: [],
+    const carried = targetGroup
+      .slice(1)
+      .map((op): OperationCard => ({ ...(op as OperationCard), faceUp: true, resultRevealed: true }))
+    const opened: ActiveFoundation = { targetCard: { ...card, faceUp: true }, stackedCards: carried }
+    addedScore = POINTS_FOR_TARGET + POINTS_PER_STACK * carried.length
+    if (carried.length >= card.requiredCards) {
+      nextFoundations[slotIndex] = null
+      nextCompleted = [...state.completedFoundations, opened]
+      addedScore += BONUS_PER_CLEAR
+      foundationCleared = true
+    } else {
+      nextFoundations[slotIndex] = opened
     }
-    addedScore = POINTS_FOR_TARGET
     targetPlaced = true
+    cardsMoved = 1 + carried.length
   } else {
     const existing = state.foundations[slotIndex]!
     const liftedOps: OperationCard[] = source.type === 'tableau' ? groupCards : [card]
@@ -419,11 +437,11 @@ export function unlockBonusColumn(state: GameState): ActionResult {
 
 /**
  * Whether the card(s) at `source` can move to tableau column `targetColumnIndex`.
- * A non-empty column only accepts operations whose value equals its face-up top operation
- * (a same-value group moves together). An EMPTY normal column only accepts a single target card
- * (like a King in classic Solitaire): operations, alone or in a group, are rejected.
- * The bonus column rejects everything while locked; once unlocked and empty it accepts any
- * movable card or group, and with cards in it the normal stacking rule applies.
+ * A non-empty column only accepts operations whose value equals its face-up top operation, or the
+ * `targetValue` of its face-up top target card (a same-value group moves together). An EMPTY column
+ * accepts any movable card or group (a target card alone or with the operations stacked on it, a
+ * single operation, or a same-value group of operations).
+ * The bonus column rejects everything while locked; once unlocked it follows the same rules.
  */
 export function canMoveToTableau(
   state: GameState,
@@ -453,21 +471,19 @@ export function canMoveToTableau(
 
   const targetCol = state.tableau[targetColumnIndex]
   if (targetCol.length === 0) {
-    if (isBonusColumn(state, targetColumnIndex)) {
-      return true
-    }
-    return movingCards.length === 1 && movingCards[0].kind === 'target'
+    return true
   }
 
   const targetTop = targetCol[targetCol.length - 1]
   const firstMoving = movingCards[0]
+  if (!targetTop.faceUp || firstMoving.kind !== 'operation') {
+    return false
+  }
 
-  return (
-    targetTop.faceUp &&
-    targetTop.kind === 'operation' &&
-    firstMoving.kind === 'operation' &&
-    targetTop.value === firstMoving.value
-  )
+  // Operations stack on an equal result, or on the target card of their value
+  return targetTop.kind === 'target'
+    ? targetTop.targetValue === firstMoving.value
+    : targetTop.value === firstMoving.value
 }
 
 export function moveToTableau(
@@ -617,6 +633,22 @@ export function undo(state: GameState): ActionResult {
 }
 
 /**
+ * Index of a target card in column `columnIndex` that is covered only by operations of its value
+ * (so it can move or rise together with them), or `null`. A target on top of the column is not
+ * "covered" and returns `null`.
+ */
+export function getCoveredTargetIndex(state: GameState, columnIndex: number): number | null {
+  const column = state.tableau[columnIndex]
+  if (!column || column.length < 2) return null
+  const group = getFoundationGroup(state, { type: 'tableau', columnIndex })
+  if (!group || group.startIndex === 0) return null
+  const below = column[group.startIndex - 1]
+  return below.faceUp && below.kind === 'target' && below.targetValue === group.cards[0].value
+    ? group.startIndex - 1
+    : null
+}
+
+/**
  * Whether moving `source` (a tableau card or group) onto the empty column `targetCol` changes nothing
  * useful: it uncovers no face-down card (it moves the whole column, or the card below is face-up).
  */
@@ -652,6 +684,10 @@ export function hasAvailableMoves(state: GameState): boolean {
     const group = getFoundationGroup(state, { type: 'tableau', columnIndex })
     if (group && group.startIndex < column.length - 1) {
       sources.push({ type: 'tableau', columnIndex, cardIndex: group.startIndex })
+    }
+    const targetIndex = getCoveredTargetIndex(state, columnIndex)
+    if (targetIndex !== null) {
+      sources.push({ type: 'tableau', columnIndex, cardIndex: targetIndex })
     }
   })
 

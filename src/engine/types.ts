@@ -81,6 +81,13 @@ export interface DifficultyConfig {
   maxCardsPerTarget: number
   /** Tableau columns (4-8). */
   tableauColumns: number
+  /**
+   * Optional exact number of cards dealt to each tableau column (left to right, length
+   * `tableauColumns`). The stock then takes the remaining first-wave operations, so the config must
+   * leave room for it: total cards minus the sum must be between 1 and the first-wave op count.
+   * When absent (or impossible for a deal), columns follow a random staircase (taller to the right).
+   */
+  columnSizes?: readonly number[]
   operatorWeights: Record<Operator, number>
   maxAddSub: number
   maxMultFactor: number

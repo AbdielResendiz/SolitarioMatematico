@@ -15,6 +15,8 @@ interface CardProps {
   selected?: boolean
   interactive?: boolean
   showCascadeHeader?: boolean
+  /** Target cards only: operations already stacked on it (shown as `progress/requiredCards`). */
+  progress?: number
   onClick?: () => void
   labelContext?: string
   dragId?: string
@@ -34,6 +36,7 @@ export function Card({
   selected = false,
   interactive = false,
   showCascadeHeader = false,
+  progress = 0,
   onClick,
   labelContext,
   dragId,
@@ -95,12 +98,27 @@ export function Card({
     const targetContent = (
       <>
         {innerFrame}
+
+        {showCascadeHeader && (
+          <div
+            aria-hidden="true"
+            style={{ color: 'var(--target-accent)' }}
+            className="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-1 whitespace-nowrap rounded-t-[7px] border-b border-stone-300/80 bg-stone-100/95 px-0.5 py-0.5 text-[10px] leading-none font-extrabold tabular-nums sm:rounded-t-[10px] sm:px-1.5 sm:text-xs"
+          >
+            <TargetIcon theme={theme} className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <span>{card.targetValue}</span>
+            <span className="opacity-75">
+              {progress}/{card.requiredCards}
+            </span>
+          </div>
+        )}
+
         <div className="relative z-10 flex h-full w-full flex-col items-center justify-between py-0.5 tabular-nums">
           <span
             style={{ color: 'var(--target-accent)' }}
             className="text-[10px] leading-none font-extrabold tracking-wide sm:text-[11px]"
           >
-            0/{card.requiredCards}
+            {progress}/{card.requiredCards}
           </span>
 
           <span style={{ color: 'var(--target-accent)' }}>
@@ -132,7 +150,7 @@ export function Card({
         type="button"
         onClick={onClick}
         aria-pressed={selected}
-        aria-label={`Carta objetivo ${card.targetValue}, necesita ${card.requiredCards} cartas${labelContext ? ` (${labelContext})` : ''}`}
+        aria-label={`Carta objetivo ${card.targetValue}, ${progress} de ${card.requiredCards} cartas${labelContext ? ` (${labelContext})` : ''}`}
         className={baseClasses}
         {...(dragId ? { ...attributes, ...listeners } : {})}
       >

@@ -113,6 +113,14 @@ export function TableauColumn({
           idx === 0 ? '' : prevCard?.faceUp ? 'card-overlap' : 'card-overlap-down'
 
         const movableSlice = card.faceUp ? cards.slice(idx) : []
+        // Operations of its value stacked on a target card in this column count as its progress
+        const progress =
+          card.kind === 'target' &&
+          movableSlice
+            .slice(1)
+            .every((c) => c.faceUp && c.kind === 'operation' && c.value === card.targetValue)
+            ? movableSlice.length - 1
+            : 0
 
         return (
           <div
@@ -125,7 +133,8 @@ export function TableauColumn({
               theme={theme}
               interactive={card.faceUp}
               selected={isSelected}
-              showCascadeHeader={card.faceUp && !isTop && card.kind === 'operation'}
+              showCascadeHeader={card.faceUp && !isTop}
+              progress={progress}
               onClick={card.faceUp ? () => onCardClick(idx) : undefined}
               dragId={card.faceUp ? `tableau-${columnIndex}-${card.id}` : undefined}
               dragData={

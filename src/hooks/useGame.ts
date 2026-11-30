@@ -59,6 +59,12 @@ function findPlayableEmptySlot(state: GameState, source: CardSource): number | n
   return null
 }
 
+/** Column of the selected card when it is a target card in the tableau, otherwise `null`. */
+function getSelectedTargetColumn(state: GameState, selected: CardSource | null): number | null {
+  if (selected?.type !== 'tableau') return null
+  return getSourceCard(state, selected)?.kind === 'target' ? selected.columnIndex : null
+}
+
 /** Which paid extra is waiting for the player's confirmation. */
 export type BonusUnlockKind = 'column' | 'slot'
 
@@ -183,9 +189,13 @@ export function useGame(initialDifficulty: Difficulty = 'easy') {
             message: '¡Nivel completado! Resolviste todas las pilas objetivo.',
           })
         } else if (result.targetPlaced && card?.kind === 'target') {
+          // A tableau target may rise with operations already stacked on it
+          const carried = (result.cardsMoved ?? 1) - 1
           setFeedback({
             type: 'success',
-            message: `Pila objetivo ${card.targetValue} activada (0/${card.requiredCards}).`,
+            message: result.foundationCleared
+              ? `¡Pila ${card.targetValue} completada y descartada! (+${carried} cartas)`
+              : `Pila objetivo ${card.targetValue} activada (${carried}/${card.requiredCards}).`,
           })
         } else if (result.foundationCleared && slotBefore) {
           const lifted = result.cardsMoved ?? 1
@@ -243,24 +253,6 @@ export function useGame(initialDifficulty: Difficulty = 'easy') {
     [requestBonusSlotUnlock, selectedSource, state],
   )
 
-  const selectWaste = useCallback(() => {
-    if (state.status !== 'playing') return
-    const wasteSource: CardSource = { type: 'waste' }
-    const card = getSourceCard(state, wasteSource)
-    if (!card) return
-
-    // Clicking an already-selected Star card auto-lifts it to the first empty ★ slot
-    if (isSameSource(selectedSource, wasteSource) && card.kind === 'target') {
-      const emptySlot = findPlayableEmptySlot(state, wasteSource)
-      if (emptySlot !== null) {
-        tryPlaceOnFoundation(emptySlot, wasteSource)
-        return
-      }
-    }
-
-    setSelectedSource((prev) => (isSameSource(prev, wasteSource) ? null : wasteSource))
-  }, [selectedSource, state, tryPlaceOnFoundation])
-
   const tryMoveToTableau = useCallback(
     (source: CardSource, targetColumnIndex: number): boolean => {
       if (state.status !== 'playing') return false
@@ -276,11 +268,6 @@ export function useGame(initialDifficulty: Difficulty = 'easy') {
             type: 'error',
             message: 'La columna extra está bloqueada. Púlsala para desbloquearla.',
           })
-        } else if (card?.kind === 'operation' && targetCol.length === 0) {
-          setFeedback({
-            type: 'error',
-            message: 'Una columna vacía solo acepta una carta objetivo.',
-          })
         } else if (card?.kind === 'target' && targetCol.length > 0) {
           setFeedback({
             type: 'error',
@@ -289,14 +276,17 @@ export function useGame(initialDifficulty: Difficulty = 'easy') {
         } else if (card && targetCol.length > 0) {
           setFeedback({
             type: 'error',
-            message: 'Solo puedes apilar cartas de operación que tengan el mismo resultado.',
+            message:
+              'Solo puedes apilar una operación sobre otra con el mismo resultado o sobre su carta objetivo.',
           })
         }
         return false
       }
 
       const movingCard = getSourceCard(state, source)
-      const wasEmpty = state.tableau[targetColumnIndex].length === 0
+      const destination = state.tableau[targetColumnIndex]
+      const wasEmpty = destination.length === 0
+      const destinationTop = destination[destination.length - 1]
       const result = moveToTableau(state, source, targetColumnIndex)
       if (result.moved) {
         setState(result.state)
@@ -305,9 +295,11 @@ export function useGame(initialDifficulty: Difficulty = 'easy') {
           type: 'success',
           message: wasEmpty
             ? 'Carta movida a columna vacía.'
-            : movingCard?.kind === 'operation'
-              ? `¡Apiladas! Resultado revelado: ${movingCard.value}.`
-              : 'Carta movida.',
+            : movingCard?.kind === 'operation' && destinationTop?.kind === 'target'
+              ? `¡Correcto! ${movingCard.value} va con el objetivo ${destinationTop.targetValue}.`
+              : movingCard?.kind === 'operation'
+                ? `¡Apiladas! Resultado revelado: ${movingCard.value}.`
+                : 'Carta movida.',
         })
         return true
       }
@@ -316,6 +308,31 @@ export function useGame(initialDifficulty: Difficulty = 'easy') {
     },
     [state],
   )
+
+  const selectWaste = useCallback(() => {
+    if (state.status !== 'playing') return
+    const wasteSource: CardSource = { type: 'waste' }
+    const card = getSourceCard(state, wasteSource)
+    if (!card) return
+
+    // Clicking an already-selected Star card auto-lifts it to the first empty ★ slot
+    if (isSameSource(selectedSource, wasteSource) && card.kind === 'target') {
+      const emptySlot = findPlayableEmptySlot(state, wasteSource)
+      if (emptySlot !== null) {
+        tryPlaceOnFoundation(emptySlot, wasteSource)
+        return
+      }
+    }
+
+    // Reverse order: a target card is selected in a column and the waste card stacks on it
+    const receivingColumn = getSelectedTargetColumn(state, selectedSource)
+    if (receivingColumn !== null && canMoveToTableau(state, wasteSource, receivingColumn)) {
+      tryMoveToTableau(wasteSource, receivingColumn)
+      return
+    }
+
+    setSelectedSource((prev) => (isSameSource(prev, wasteSource) ? null : wasteSource))
+  }, [selectedSource, state, tryMoveToTableau, tryPlaceOnFoundation])
 
   const handleTableauClick = useCallback(
     (columnIndex: number, cardIndex?: number) => {
@@ -350,6 +367,18 @@ export function useGame(initialDifficulty: Difficulty = 'easy') {
       const source: CardSource = { type: 'tableau', columnIndex, cardIndex: targetIdx }
       const clickedCard = getSourceCard(state, source)
       if (!clickedCard) return
+
+      // Reverse order: a target card is selected in another column and the clicked operation
+      // (or same-value group) can stack on it, so bring it there
+      const receivingColumn = getSelectedTargetColumn(state, selectedSource)
+      if (
+        receivingColumn !== null &&
+        receivingColumn !== columnIndex &&
+        canMoveToTableau(state, source, receivingColumn)
+      ) {
+        tryMoveToTableau(source, receivingColumn)
+        return
+      }
 
       // Second click on a selected Star card auto-lifts it into the first empty ★ slot
       if (isSameSource(selectedSource, source) && clickedCard.kind === 'target') {
