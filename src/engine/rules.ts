@@ -12,6 +12,8 @@ export interface ActionResult {
   moved: boolean
   foundationCleared?: boolean
   targetPlaced?: boolean
+  /** Number of cards lifted by `placeOnFoundation` in one action (>1 when a same-value group rose together). */
+  cardsMoved?: number
 }
 
 const POINTS_FOR_TARGET = 25
@@ -99,11 +101,113 @@ export function getMovableCards(state: GameState, source: CardSource): Card[] {
   return slice
 }
 
+/** Index of the first empty usable foundation slot, or `null`. A locked bonus slot is never returned. */
 export function findEmptyFoundationSlot(state: GameState): number | null {
-  const idx = state.foundations.findIndex((slot) => slot === null)
+  const idx = state.foundations.findIndex(
+    (slot, i) => slot === null && (state.bonusSlotUnlocked || !isBonusSlot(state, i)),
+  )
   return idx === -1 ? null : idx
 }
 
+/** Points deducted from the score when the bonus foundation slot is unlocked. */
+export const BONUS_SLOT_COST = 100
+
+/** Index of the bonus foundation slot: always the last one (`foundationSlots + 1` slots in total). */
+export function getBonusSlotIndex(state: GameState): number {
+  return state.foundations.length - 1
+}
+
+/** Whether `slotIndex` is the bonus slot (regardless of whether it is unlocked). */
+export function isBonusSlot(state: GameState, slotIndex: number): boolean {
+  return slotIndex === getBonusSlotIndex(state)
+}
+
+/** Whether the bonus slot can be unlocked now: the game is in progress and it is still locked. */
+export function canUnlockBonusSlot(state: GameState): boolean {
+  return state.status === 'playing' && !state.bonusSlotUnlocked
+}
+
+/**
+ * Unlocks the bonus foundation slot for the rest of this game and deducts `BONUS_SLOT_COST` points
+ * (the score may go negative). Same semantics as `unlockBonusColumn`: the amount is also deducted
+ * from every snapshot in `history` so `undo` neither refunds it nor locks the slot again, and no
+ * snapshot is added nor `moves` changed. Returns `{ moved: false }` if `canUnlockBonusSlot` is false.
+ */
+export function unlockBonusSlot(state: GameState): ActionResult {
+  if (!canUnlockBonusSlot(state)) {
+    return { state, moved: false }
+  }
+
+  return {
+    moved: true,
+    state: {
+      ...state,
+      bonusSlotUnlocked: true,
+      score: state.score - BONUS_SLOT_COST,
+      history: state.history.map((snapshot) => ({
+        ...snapshot,
+        score: snapshot.score - BONUS_SLOT_COST,
+      })),
+    },
+  }
+}
+
+/**
+ * Returns the group of operation cards that lifts together to a foundation when
+ * dragging from a tableau column: the contiguous run at the END of the column of
+ * face-up operation cards sharing the same `value`.
+ *
+ * The chosen card (`source.cardIndex`, or the last card if omitted) must be part of
+ * that run, so grabbing the top card or the first card of the run yields the same group.
+ * Returns `null` if the source is not a tableau operation card, if the chosen card is
+ * face-down, or if any card below-or-after it breaks the run (different value/kind/face-down).
+ * Capacity of the destination pile is NOT applied here; see `placeOnFoundation`.
+ *
+ * @returns `startIndex` (column index of the first card in the run) and `cards` (the run, in column order).
+ */
+export function getFoundationGroup(
+  state: GameState,
+  source: CardSource,
+): { startIndex: number; cards: OperationCard[] } | null {
+  if (source.type !== 'tableau') {
+    return null
+  }
+
+  const column = state.tableau[source.columnIndex]
+  if (!column || column.length === 0) {
+    return null
+  }
+
+  const chosenIndex = source.cardIndex ?? column.length - 1
+  const chosen = column[chosenIndex]
+  if (!chosen || !chosen.faceUp || chosen.kind !== 'operation') {
+    return null
+  }
+
+  const matches = (c: Card): c is OperationCard =>
+    c.faceUp && c.kind === 'operation' && c.value === chosen.value
+
+  // Everything from the chosen card to the end must belong to the run
+  for (let i = chosenIndex; i < column.length; i++) {
+    if (!matches(column[i])) {
+      return null
+    }
+  }
+
+  // Extend the run downwards past the chosen card
+  let startIndex = chosenIndex
+  while (startIndex > 0 && matches(column[startIndex - 1])) {
+    startIndex--
+  }
+
+  return { startIndex, cards: column.slice(startIndex) as OperationCard[] }
+}
+
+/**
+ * Whether the card(s) at `source` can be placed on foundation slot `slotIndex`.
+ * Target cards need an empty slot; operations need an active slot with matching
+ * `targetValue` and spare capacity. The bonus slot rejects everything while locked. Tableau operations may lift as a same-value group.
+ */
 export function canPlaceOnFoundation(
   state: GameState,
   source: CardSource,
@@ -117,11 +221,20 @@ export function canPlaceOnFoundation(
     return false
   }
 
-  // Only a single top card can be placed onto a foundation slot
+  if (isBonusSlot(state, slotIndex) && !state.bonusSlotUnlocked) {
+    return false
+  }
+
   if (source.type === 'tableau') {
     const col = state.tableau[source.columnIndex]
     if (!col || col.length === 0) return false
-    if (source.cardIndex !== undefined && source.cardIndex !== col.length - 1) {
+    // Target cards can only be lifted from the top of a column
+    const chosen = col[source.cardIndex ?? col.length - 1]
+    if (
+      chosen?.kind === 'target' &&
+      source.cardIndex !== undefined &&
+      source.cardIndex !== col.length - 1
+    ) {
       return false
     }
   }
@@ -138,9 +251,26 @@ export function canPlaceOnFoundation(
   }
 
   // Operation card requires an active foundation with matching targetValue
-  return slot !== null && slot.targetCard.targetValue === card.value
+  if (slot === null || slot.targetCard.targetValue !== card.value) {
+    return false
+  }
+
+  // From the tableau, the chosen card must belong to the trailing same-value run
+  if (source.type === 'tableau' && getFoundationGroup(state, source) === null) {
+    return false
+  }
+
+  return slot.targetCard.requiredCards - slot.stackedCards.length > 0
 }
 
+/**
+ * Places the source card(s) on a foundation slot as a single action (one snapshot, one move).
+ * From the tableau, a same-value group (see `getFoundationGroup`) lifts together, taking
+ * `min(group size, requiredCards - stackedCards.length)` cards from the end of the column;
+ * the rest stay. Scores `POINTS_PER_STACK` per card lifted plus one completion bonus.
+ * The new top card of the source column is flipped face-up, as before.
+ * Returns `{ moved: false }` if the placement is invalid.
+ */
 export function placeOnFoundation(
   state: GameState,
   source: CardSource,
@@ -153,7 +283,17 @@ export function placeOnFoundation(
   const card = getSourceCard(state, source)!
   const snapshot = takeSnapshot(state)
 
-  // Remove card from source
+  // Operation cards from the tableau lift as a group, capped by the pile's spare capacity
+  let groupCards: OperationCard[] = []
+  if (source.type === 'tableau' && card.kind === 'operation') {
+    const existingSlot = state.foundations[slotIndex]!
+    const capacity = existingSlot.targetCard.requiredCards - existingSlot.stackedCards.length
+    const group = getFoundationGroup(state, source)!
+    groupCards = group.cards.slice(-capacity)
+  }
+  const liftedCount = source.type === 'tableau' && card.kind === 'operation' ? groupCards.length : 1
+
+  // Remove card(s) from source
   let nextTableau = state.tableau
   let nextWaste = state.waste
 
@@ -164,7 +304,7 @@ export function placeOnFoundation(
       if (idx !== source.columnIndex) {
         return col
       }
-      const remaining = col.slice(0, -1)
+      const remaining = col.slice(0, col.length - liftedCount)
       if (remaining.length > 0) {
         const lastIdx = remaining.length - 1
         remaining[lastIdx] = { ...remaining[lastIdx], faceUp: true }
@@ -178,6 +318,7 @@ export function placeOnFoundation(
   let addedScore = 0
   let foundationCleared = false
   let targetPlaced = false
+  let cardsMoved = 1
 
   if (card.kind === 'target') {
     nextFoundations[slotIndex] = {
@@ -188,8 +329,11 @@ export function placeOnFoundation(
     targetPlaced = true
   } else {
     const existing = state.foundations[slotIndex]!
-    const stackedOp: OperationCard = { ...card, faceUp: true, resultRevealed: true }
-    const nextStacked = [...existing.stackedCards, stackedOp]
+    const liftedOps: OperationCard[] = source.type === 'tableau' ? groupCards : [card]
+    const stackedOps = liftedOps.map(
+      (op): OperationCard => ({ ...op, faceUp: true, resultRevealed: true }),
+    )
+    const nextStacked = [...existing.stackedCards, ...stackedOps]
     const updatedFoundation: ActiveFoundation = {
       targetCard: existing.targetCard,
       stackedCards: nextStacked,
@@ -199,12 +343,13 @@ export function placeOnFoundation(
       // Pile completed! Clear the slot so another Star Target card can use it
       nextFoundations[slotIndex] = null
       nextCompleted = [...state.completedFoundations, updatedFoundation]
-      addedScore = POINTS_PER_STACK + BONUS_PER_CLEAR
+      addedScore = POINTS_PER_STACK * stackedOps.length + BONUS_PER_CLEAR
       foundationCleared = true
     } else {
       nextFoundations[slotIndex] = updatedFoundation
-      addedScore = POINTS_PER_STACK
+      addedScore = POINTS_PER_STACK * stackedOps.length
     }
+    cardsMoved = stackedOps.length
   }
 
   const won = nextCompleted.length >= state.totalTargets
@@ -213,6 +358,7 @@ export function placeOnFoundation(
     moved: true,
     foundationCleared,
     targetPlaced,
+    cardsMoved,
     state: {
       ...state,
       foundations: nextFoundations,
@@ -227,6 +373,58 @@ export function placeOnFoundation(
   }
 }
 
+/** Points deducted from the score when the bonus column is unlocked. */
+export const BONUS_COLUMN_COST = 100
+
+/** Index of the bonus column: always the last tableau column (`tableauColumns + 1` columns in total). */
+export function getBonusColumnIndex(state: GameState): number {
+  return state.tableau.length - 1
+}
+
+/** Whether `columnIndex` is the bonus column (regardless of whether it is unlocked). */
+export function isBonusColumn(state: GameState, columnIndex: number): boolean {
+  return columnIndex === getBonusColumnIndex(state)
+}
+
+/** Whether the bonus column can be unlocked now: the game is in progress and it is still locked. */
+export function canUnlockBonusColumn(state: GameState): boolean {
+  return state.status === 'playing' && !state.bonusColumnUnlocked
+}
+
+/**
+ * Unlocks the bonus column for the rest of this game and deducts `BONUS_COLUMN_COST` points
+ * (the score may go negative). The same amount is deducted from every snapshot in `history`, so
+ * `undo` never gives the points back, and the column stays unlocked after an undo. It is not an
+ * undoable action itself: no snapshot is added and `moves` does not change.
+ * Returns `{ moved: false }` if `canUnlockBonusColumn` is false.
+ */
+export function unlockBonusColumn(state: GameState): ActionResult {
+  if (!canUnlockBonusColumn(state)) {
+    return { state, moved: false }
+  }
+
+  return {
+    moved: true,
+    state: {
+      ...state,
+      bonusColumnUnlocked: true,
+      score: state.score - BONUS_COLUMN_COST,
+      history: state.history.map((snapshot) => ({
+        ...snapshot,
+        score: snapshot.score - BONUS_COLUMN_COST,
+      })),
+    },
+  }
+}
+
+/**
+ * Whether the card(s) at `source` can move to tableau column `targetColumnIndex`.
+ * A non-empty column only accepts operations whose value equals its face-up top operation
+ * (a same-value group moves together). An EMPTY normal column only accepts a single target card
+ * (like a King in classic Solitaire): operations, alone or in a group, are rejected.
+ * The bonus column rejects everything while locked; once unlocked and empty it accepts any
+ * movable card or group, and with cards in it the normal stacking rule applies.
+ */
 export function canMoveToTableau(
   state: GameState,
   source: CardSource,
@@ -249,9 +447,16 @@ export function canMoveToTableau(
     return false
   }
 
+  if (isBonusColumn(state, targetColumnIndex) && !state.bonusColumnUnlocked) {
+    return false
+  }
+
   const targetCol = state.tableau[targetColumnIndex]
   if (targetCol.length === 0) {
-    return true
+    if (isBonusColumn(state, targetColumnIndex)) {
+      return true
+    }
+    return movingCards.length === 1 && movingCards[0].kind === 'target'
   }
 
   const targetTop = targetCol[targetCol.length - 1]
@@ -326,27 +531,36 @@ export function moveToTableau(
   }
 }
 
+/**
+ * Draws `min(drawCount, stock.length)` cards from the front of the stock onto the waste, face-up,
+ * as a single action (one snapshot, one move). They keep their stock order, so the last one drawn
+ * ends on top of the waste and is the only playable one. Returns `{ moved: false }` if the stock is empty.
+ */
 export function drawFromStock(state: GameState): ActionResult {
   if (state.status !== 'playing' || state.stock.length === 0) {
     return { state, moved: false }
   }
 
   const snapshot = takeSnapshot(state)
-  const [drawnCard, ...remainingStock] = state.stock
-  const revealedCard: Card = { ...drawnCard, faceUp: true }
+  const count = Math.min(Math.max(1, state.drawCount), state.stock.length)
+  const drawnCards: Card[] = state.stock.slice(0, count).map((card) => ({ ...card, faceUp: true }))
 
   return {
     moved: true,
     state: {
       ...state,
-      stock: remainingStock,
-      waste: [...state.waste, revealedCard],
+      stock: state.stock.slice(count),
+      waste: [...state.waste, ...drawnCards],
       moves: state.moves + 1,
       history: [...state.history, snapshot],
     },
   }
 }
 
+/**
+ * Whether the waste can be turned back into the stock: the stock is empty, the waste is not,
+ * and `recyclesLeft` is `null` (unlimited) or above zero.
+ */
 export function canRecycleStock(state: GameState): boolean {
   if (state.status !== 'playing') {
     return false
@@ -357,6 +571,12 @@ export function canRecycleStock(state: GameState): boolean {
   return state.recyclesLeft === null || state.recyclesLeft > 0
 }
 
+/**
+ * Turns the waste back into the stock (face-down) and spends one recycle if they are limited.
+ * The waste order (oldest first) becomes the stock order (first to draw), so the next pass
+ * draws the cards in the same order, and with the same grouping, as the first one.
+ * Returns `{ moved: false }` when `canRecycleStock` is false.
+ */
 export function recycleStock(state: GameState): ActionResult {
   if (!canRecycleStock(state)) {
     return { state, moved: false }
@@ -396,6 +616,27 @@ export function undo(state: GameState): ActionResult {
   }
 }
 
+/**
+ * Whether moving `source` (a tableau card or group) onto the empty column `targetCol` changes nothing
+ * useful: it uncovers no face-down card (it moves the whole column, or the card below is face-up).
+ */
+function isPointlessRelocation(state: GameState, source: CardSource, targetCol: number): boolean {
+  if (source.type !== 'tableau' || state.tableau[targetCol].length > 0) {
+    return false
+  }
+  const column = state.tableau[source.columnIndex]
+  const startIndex = column.length - getMovableCards(state, source).length
+  return startIndex === 0 || column[startIndex - 1].faceUp
+}
+
+/**
+ * Whether any action is left: drawing, recycling, placing on a foundation or moving between columns.
+ * Unlocking the bonus column is not counted (the UI uses `canUnlockBonusColumn`). Moving cards from a
+ * tableau column to an empty one only counts if it uncovers a face-down card; moving a column's
+ * whole content (or cards resting on a face-up one) just relocates it, so it is not a real move.
+ * Each column is tried both with its top card and with its maximal same-value group (see
+ * `getFoundationGroup`), since moving the whole group may uncover a card the top card alone would not.
+ */
 export function hasAvailableMoves(state: GameState): boolean {
   if (state.status !== 'playing') {
     return false
@@ -405,10 +646,14 @@ export function hasAvailableMoves(state: GameState): boolean {
     return true
   }
 
-  const sources: CardSource[] = [
-    ...state.tableau.map((_, columnIndex): CardSource => ({ type: 'tableau', columnIndex })),
-    { type: 'waste' },
-  ]
+  const sources: CardSource[] = [{ type: 'waste' }]
+  state.tableau.forEach((column, columnIndex) => {
+    sources.push({ type: 'tableau', columnIndex })
+    const group = getFoundationGroup(state, { type: 'tableau', columnIndex })
+    if (group && group.startIndex < column.length - 1) {
+      sources.push({ type: 'tableau', columnIndex, cardIndex: group.startIndex })
+    }
+  })
 
   for (const source of sources) {
     for (let slot = 0; slot < state.foundations.length; slot++) {
@@ -417,7 +662,10 @@ export function hasAvailableMoves(state: GameState): boolean {
       }
     }
     for (let targetCol = 0; targetCol < state.tableau.length; targetCol++) {
-      if (canMoveToTableau(state, source, targetCol)) {
+      if (!canMoveToTableau(state, source, targetCol)) {
+        continue
+      }
+      if (!isPointlessRelocation(state, source, targetCol)) {
         return true
       }
     }

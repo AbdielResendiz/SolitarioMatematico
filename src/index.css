@@ -85,6 +85,39 @@
     --revealed-result: #c026d3;
   }
 
+  /*
+   * Board geometry shared by cards, slots, columns, stock and drag overlay.
+   * `--card-w` is the largest width at which 6 columns plus gaps still fit in the
+   * viewport (so a 360px phone gets ~54px cards and never scrolls horizontally),
+   * capped by `--card-max-w`. `--card-peek*` is the visible strip of a covered card
+   * in a column (face-up shows its cascade header, face-down just its edge).
+   */
+  :root {
+    --board-pad: 0.375rem;
+    --grid-gap: 0.25rem;
+    --card-max-w: 4.25rem;
+    --card-w: min(
+      var(--card-max-w),
+      calc((100vw - 2 * var(--board-pad) - 5 * var(--grid-gap)) / 6)
+    );
+    --card-h: 5.25rem;
+    --card-peek: 1.5rem;
+    --card-peek-down: 0.75rem;
+    --fan-dx: 0.375rem;
+  }
+
+  @media (min-width: 40rem) {
+    :root {
+      --board-pad: 1rem;
+      --grid-gap: 0.75rem;
+      --card-max-w: 6rem;
+      --card-h: 9rem;
+      --card-peek: 2.75rem;
+      --card-peek-down: 2rem;
+      --fan-dx: 0.5rem;
+    }
+  }
+
   body {
     margin: 0;
     min-height: 100svh;
@@ -273,6 +306,15 @@
 
 .paper-card-inner {
   border-color: var(--card-inner-frame);
+}
+
+/* Pull a column card up so only the strip above the next card stays visible */
+.card-overlap {
+  margin-top: calc(var(--card-peek) - var(--card-h));
+}
+
+.card-overlap-down {
+  margin-top: calc(var(--card-peek-down) - var(--card-h));
 }
 
 @keyframes shake {

@@ -6,6 +6,10 @@ import { TargetIcon } from './TargetIcon'
 interface StockPileProps {
   stockCount: number
   waste: CardModel[]
+  /** Cards turned per draw; above 1 the waste is shown as a 3-card fan. */
+  drawCount: number
+  /** Recycles left (`null` = unlimited). */
+  recyclesLeft: number | null
   theme: ThemeId
   canRecycle: boolean
   isWasteSelected: boolean
@@ -13,54 +17,75 @@ interface StockPileProps {
   onSelectWaste: () => void
 }
 
-const VISIBLE_WASTE_CARDS = 3
-
+/**
+ * Stock (draw pile) and waste. The waste shows its last cards cascaded diagonally
+ * (3 when drawing several at a time, 2 otherwise); only the top one is interactive and draggable.
+ * The stock shows the remaining recycles ("↻ 2") and, once empty with no recycles left, "Sin reciclados".
+ */
 export function StockPile({
   stockCount,
   waste,
+  drawCount,
+  recyclesLeft,
   theme,
   canRecycle,
   isWasteSelected,
   onDrawOrRecycle,
   onSelectWaste,
 }: StockPileProps) {
-  const visibleWaste = waste.slice(-VISIBLE_WASTE_CARDS)
+  const fanSize = drawCount > 1 ? 3 : 2
+  const visibleWaste = waste.slice(-fanSize)
+  // Anchor the top card to the last fan slot so it never moves while older cards appear
+  const firstSlot = fanSize - visibleWaste.length
   const stockDisabled = stockCount === 0 && !canRecycle
+  const outOfRecycles = stockCount === 0 && !canRecycle && waste.length > 0 && recyclesLeft === 0
+  const drawAmount = Math.min(Math.max(1, drawCount), stockCount)
+  const recyclesText = recyclesLeft === null ? '∞' : String(recyclesLeft)
 
   const stockLabel =
     stockCount > 0
-      ? `Robar carta del mazo (${stockCount} restantes)`
+      ? `Robar ${drawAmount} ${drawAmount === 1 ? 'carta' : 'cartas'} del mazo (${stockCount} restantes)`
       : canRecycle
-        ? 'Reciclar descarte al mazo'
-        : 'Mazo vacío'
+        ? `Reciclar descarte al mazo${recyclesLeft === null ? '' : ` (quedan ${recyclesLeft})`}`
+        : outOfRecycles
+          ? 'Mazo vacío, sin reciclados restantes'
+          : 'Mazo vacío'
 
   return (
-    <div className="flex w-full items-start justify-end gap-2 sm:gap-5">
-      {/* Waste cards on the left of the stock, separated cleanly so all 3 equations are readable */}
-      <div className="flex flex-col items-end gap-1">
+    <div className="flex w-full items-end justify-end gap-2 sm:gap-5">
+      {/* Waste: last cards cascaded, top one playable */}
+      <div className="flex flex-col items-center gap-1">
         {visibleWaste.length > 0 ? (
-          <div className="flex items-center justify-end gap-1.5 sm:gap-3">
+          <div
+            className="relative"
+            style={{
+              width: `calc(var(--card-w) + ${fanSize - 1} * var(--fan-dx))`,
+              height: `calc(var(--card-h) + ${fanSize - 1} * var(--card-peek))`,
+            }}
+          >
             {visibleWaste.map((card, idx) => {
               const isTop = idx === visibleWaste.length - 1
+              const slot = firstSlot + idx
               return (
                 <div
                   key={card.id}
-                  className={[
-                    'relative w-[4rem] sm:w-24',
-                    isTop ? '' : 'opacity-70',
-                  ].join(' ')}
+                  style={{
+                    left: `calc(${slot} * var(--fan-dx))`,
+                    top: `calc(${slot} * var(--card-peek))`,
+                    zIndex: idx + 1,
+                  }}
+                  className={['absolute', isTop ? '' : 'brightness-90'].join(' ')}
                 >
                   <Card
                     card={card}
                     theme={theme}
                     interactive={isTop}
                     selected={isTop && isWasteSelected}
+                    showCascadeHeader={!isTop && card.kind === 'operation'}
                     onClick={isTop ? onSelectWaste : undefined}
                     dragId={isTop ? `waste-${card.id}` : undefined}
                     dragData={
-                      isTop
-                        ? { source: { type: 'waste' }, cards: [card] }
-                        : undefined
+                      isTop ? { source: { type: 'waste' }, cards: [card] } : undefined
                     }
                     labelContext="descarte"
                   />
@@ -75,7 +100,7 @@ export function StockPile({
               backgroundColor: 'var(--slot-bg)',
               borderColor: 'var(--slot-border)',
             }}
-            className="flex h-24 w-[4rem] items-center justify-center rounded-lg border-2 border-dashed text-[10px] font-medium text-slate-300/55 sm:h-36 sm:w-24 sm:rounded-xl sm:text-xs"
+            className="flex h-(--card-h) w-(--card-w) items-center justify-center rounded-lg border-2 border-dashed text-[10px] font-medium text-slate-300/55 sm:rounded-xl sm:text-xs"
           >
             Descarte
           </div>
@@ -98,7 +123,7 @@ export function StockPile({
               : undefined
           }
           className={[
-            'relative flex h-24 w-[4rem] flex-col items-center justify-center gap-1 rounded-lg border-2 transition-all sm:h-36 sm:w-24 sm:rounded-xl',
+            'relative flex h-(--card-h) w-(--card-w) flex-col items-center justify-center gap-1 rounded-lg border-2 px-0.5 text-center transition-all sm:rounded-xl',
             stockCount > 0
               ? [getCardBackClass(theme), 'cursor-pointer hover:-translate-y-0.5'].join(' ')
               : canRecycle
@@ -124,11 +149,30 @@ export function StockPile({
               </span>
               <span className="text-[10px] font-semibold sm:text-xs">Reciclar</span>
             </>
+          ) : outOfRecycles ? (
+            <span className="text-[8px] leading-tight font-semibold tracking-tight break-words sm:text-xs sm:tracking-normal">
+              Sin reciclados
+            </span>
           ) : (
             <span className="text-[10px] font-medium sm:text-xs">Vacío</span>
           )}
+
+          {/* Remaining recycles badge */}
+          <span
+            aria-hidden="true"
+            className={[
+              'absolute -top-2 -right-1.5 rounded-full px-1.5 py-0.5 text-[10px] leading-none font-extrabold tabular-nums shadow ring-1 sm:-top-2.5 sm:-right-2 sm:px-2 sm:text-[11px]',
+              recyclesLeft === 0
+                ? 'bg-slate-800 text-slate-300 ring-slate-500/50'
+                : 'bg-amber-300 text-slate-950 ring-amber-100/60',
+            ].join(' ')}
+          >
+            ↻ {recyclesText}
+          </span>
         </button>
-        <span className="text-[10px] font-medium text-slate-200/75 sm:text-[11px]">Mazo</span>
+        <span className="text-[10px] font-medium text-slate-200/75 sm:text-[11px]">
+          Mazo{drawCount > 1 ? ` (+${drawCount})` : ''}
+        </span>
       </div>
     </div>
   )

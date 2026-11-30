@@ -8,9 +8,14 @@ import type {
 
 export type RandomFn = () => number
 
+/**
+ * Per-difficulty settings. Invariants the generator relies on: `foundationSlots >= 2`,
+ * `totalTargets >= foundationSlots`, `tableauColumns` in 4..8, `minCardsPerTarget >= 4`.
+ * Having more targets than slots means piles must be completed to free a space for the rest.
+ */
 export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
   easy: {
-    totalTargets: 5,
+    totalTargets: 6,
     foundationSlots: 5,
     minCardsPerTarget: 4,
     maxCardsPerTarget: 5,
@@ -24,10 +29,13 @@ export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
     maxAddSub: 20,
     maxMultFactor: 5,
     distractorCards: 0,
-    maxRecycles: null,
+    maxRecycles: 3,
+    drawCount: 1,
+    maxOpeningTargets: 2,
+    dealDisorder: 0.2,
   },
   medium: {
-    totalTargets: 6,
+    totalTargets: 7,
     foundationSlots: 5,
     minCardsPerTarget: 4,
     maxCardsPerTarget: 5,
@@ -41,12 +49,15 @@ export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
     maxAddSub: 28,
     maxMultFactor: 9,
     distractorCards: 0,
-    maxRecycles: null,
+    maxRecycles: 2,
+    drawCount: 1,
+    maxOpeningTargets: 1,
+    dealDisorder: 0.55,
   },
   hard: {
-    totalTargets: 7,
+    totalTargets: 9,
     foundationSlots: 5,
-    minCardsPerTarget: 4,
+    minCardsPerTarget: 5,
     maxCardsPerTarget: 6,
     tableauColumns: 5,
     operatorWeights: {
@@ -58,7 +69,10 @@ export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
     maxAddSub: 36,
     maxMultFactor: 12,
     distractorCards: 3,
-    maxRecycles: null,
+    maxRecycles: 1,
+    drawCount: 3,
+    maxOpeningTargets: 1,
+    dealDisorder: 0.25,
   },
 }
 

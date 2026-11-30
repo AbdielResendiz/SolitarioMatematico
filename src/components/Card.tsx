@@ -3,6 +3,7 @@ import type { Card as CardModel, CardSource } from '../engine'
 import { getCardBackClass, getOperatorColorClass, type ThemeId } from '../theme'
 import { TargetIcon } from './TargetIcon'
 
+/** Payload attached to a draggable card: where it comes from and the stack that travels with it. */
 export interface DragCardData {
   source: CardSource
   cards: CardModel[]
@@ -21,6 +22,12 @@ interface CardProps {
   isOverlay?: boolean
 }
 
+/**
+ * A single card (face-down back, target or operation). Sized by the board CSS variables
+ * (`--card-w`, `--card-h`) so it shrinks to fit 6 columns on small phones.
+ * It is a button (and draggable when `dragId` is set) only if `interactive` and not `isOverlay`;
+ * `showCascadeHeader` prints the expression in a top strip so it stays readable when covered by the next card.
+ */
 export function Card({
   card,
   theme,
@@ -44,7 +51,7 @@ export function Card({
       <div
         aria-hidden="true"
         className={[
-          'flex h-24 w-full max-w-[4.25rem] select-none items-center justify-center rounded-lg border-2 sm:h-36 sm:w-24 sm:max-w-none sm:rounded-xl',
+          'flex h-(--card-h) w-(--card-w) max-w-full select-none items-center justify-center rounded-lg border-2 sm:rounded-xl',
           getCardBackClass(theme),
         ].join(' ')}
       >
@@ -64,9 +71,9 @@ export function Card({
   }
 
   const baseClasses = [
-    'paper-card relative flex h-24 w-full max-w-[4.25rem] select-none flex-col items-center justify-center rounded-lg border border-b-[3px] px-1.5 py-1 text-slate-900 transition-all duration-150 sm:h-36 sm:w-24 sm:max-w-none sm:rounded-xl sm:border-b-4 sm:px-2.5 sm:py-2',
+    'paper-card relative flex h-(--card-h) w-(--card-w) max-w-full select-none flex-col items-center justify-center rounded-lg border border-b-[3px] px-1 py-1 text-slate-900 transition-all duration-150 sm:rounded-xl sm:border-b-4 sm:px-2.5 sm:py-2',
     isOverlay
-      ? 'w-[4.25rem] rotate-2 scale-105 cursor-grabbing border-amber-400 border-b-amber-500 shadow-2xl ring-2 ring-amber-300/65 sm:w-24 sm:ring-4'
+      ? 'rotate-2 scale-105 cursor-grabbing border-amber-400 border-b-amber-500 shadow-2xl ring-2 ring-amber-300/65 sm:ring-4'
       : selected
         ? '-translate-y-1 border-amber-400 border-b-amber-500 shadow-xl ring-2 ring-amber-300/65 sm:-translate-y-1.5 sm:ring-4'
         : 'shadow-[0_4px_12px_rgba(0,0,0,0.26)] hover:-translate-y-0.5 hover:border-amber-400 sm:shadow-[0_6px_16px_rgba(0,0,0,0.28)]',
@@ -144,7 +151,7 @@ export function Card({
       {showCascadeHeader && (
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-0.5 rounded-t-[7px] border-b border-stone-300/80 bg-stone-100/95 px-1 py-0.5 text-[10px] leading-none font-extrabold text-slate-800 tabular-nums sm:gap-1 sm:rounded-t-[10px] sm:px-1.5 sm:text-xs"
+          className="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-px whitespace-nowrap rounded-t-[7px] border-b border-stone-300/80 bg-stone-100/95 px-0.5 py-0.5 text-[10px] leading-none font-extrabold text-slate-800 tabular-nums sm:gap-1 sm:rounded-t-[10px] sm:px-1.5 sm:text-xs"
         >
           <span>{a}</span>
           <span className={opColorClass}>{op}</span>
@@ -153,10 +160,10 @@ export function Card({
       )}
 
       <div className="relative z-10 flex w-full flex-col items-center tabular-nums">
-        <div className="grid w-full grid-cols-[0.85rem_1fr] items-baseline gap-x-0.5 px-0.5 text-right text-base leading-tight font-extrabold text-slate-900 sm:grid-cols-[1.15rem_1fr] sm:text-[1.7rem]">
+        <div className="grid w-full grid-cols-[0.7rem_1fr] items-baseline gap-x-0.5 px-0.5 text-right text-sm leading-tight font-extrabold text-slate-900 sm:grid-cols-[1.15rem_1fr] sm:text-[1.7rem]">
           <span aria-hidden="true" />
           <span>{a}</span>
-          <span className={`text-center text-sm font-black sm:text-2xl ${opColorClass}`}>
+          <span className={`text-center text-xs font-black sm:text-2xl ${opColorClass}`}>
             {op}
           </span>
           <span>{b}</span>
@@ -168,7 +175,7 @@ export function Card({
           {card.resultRevealed && (
             <span
               style={{ color: 'var(--revealed-result)' }}
-              className="text-base leading-none font-black sm:text-[1.65rem]"
+              className="text-sm leading-none font-black sm:text-[1.65rem]"
             >
               {card.value}
             </span>

@@ -8,8 +8,17 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { useState } from 'react'
-import { canRecycleStock, type Card as CardModel, type CardSource, type GameState } from '../engine'
+import { useState, type CSSProperties } from 'react'
+import {
+  canMoveToTableau,
+  canPlaceOnFoundation,
+  canRecycleStock,
+  isBonusColumn,
+  isBonusSlot,
+  type Card as CardModel,
+  type CardSource,
+  type GameState,
+} from '../engine'
 import { formatCardLabel, isSameSource, type GameFeedback } from '../hooks/useGame'
 import { THEMES, type ThemeId } from '../theme'
 import { Card, type DragCardData } from './Card'
@@ -23,6 +32,8 @@ interface BoardProps {
   selectedSource: CardSource | null
   selectedCard: CardModel | null
   feedback: GameFeedback | null
+  /** Playing but no move left: the status line says so (the dialog may have been dismissed). */
+  isStuck?: boolean
   onSelectWaste: () => void
   onTableauClick: (columnIndex: number, cardIndex?: number) => void
   onDropOnTableau: (source: CardSource, targetColumnIndex: number) => boolean
@@ -31,12 +42,27 @@ interface BoardProps {
   onDrawOrRecycle: () => void
 }
 
+/**
+ * Inline grid template with `count` equal columns that can shrink below their content (no horizontal overflow).
+ * Both rows use it, so foundation spaces sit exactly above tableau columns.
+ */
+function gridColumns(count: number): CSSProperties {
+  return { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }
+}
+
+/**
+ * The whole play area: status line, stock/waste, foundation spaces and tableau columns,
+ * wrapped in the drag-and-drop context. Grids follow the real sizes in `state`
+ * (`foundations.length`, `tableau.length`). Destinations are highlighted only when the engine
+ * accepts the dragged or selected card there (`canPlaceOnFoundation` / `canMoveToTableau`).
+ */
 export function Board({
   state,
   theme,
   selectedSource,
   selectedCard,
   feedback,
+  isStuck = false,
   onSelectWaste,
   onTableauClick,
   onDropOnTableau,
@@ -87,6 +113,13 @@ export function Board({
 
   const highlightedCard = activeDrag?.cards[0] ?? selectedCard
 
+  // What would be moved: the card being dragged, or else the selected one
+  const activeSource = activeDrag?.source ?? selectedSource
+  const columnCount = state.tableau.length
+  const emptyColumnRule = state.bonusColumnUnlocked
+    ? `Una columna vacía solo acepta cartas de ${iconLabel} (salvo la columna extra).`
+    : `Una columna vacía solo acepta cartas de ${iconLabel}.`
+
   return (
     <DndContext
       sensors={sensors}
@@ -94,12 +127,12 @@ export function Board({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <main className="mx-auto flex w-full max-w-[36rem] flex-1 flex-col gap-3.5 px-2 py-3 sm:gap-5 sm:px-4 sm:py-6">
+      <main className="mx-auto flex w-full max-w-[42rem] flex-1 flex-col gap-3.5 px-(--board-pad) py-3 sm:gap-5 sm:py-6">
         {/* Status / Feedback live region */}
         <div className="min-h-8">
           <div
             aria-live="polite"
-            style={!feedback && !highlightedCard ? { backgroundColor: 'var(--panel-bg)' } : undefined}
+            style={!feedback && !highlightedCard && !isStuck ? { backgroundColor: 'var(--panel-bg)' } : undefined}
             className={[
               'flex items-center justify-center rounded-xl px-3 py-1.5 text-center text-[11px] font-medium sm:px-4 sm:py-2 sm:text-sm',
               feedback
@@ -110,16 +143,20 @@ export function Board({
                     : 'bg-amber-950/55 text-amber-100 ring-1 ring-amber-300/40'
                 : highlightedCard
                   ? 'bg-amber-950/55 text-amber-100 ring-1 ring-amber-300/40'
-                  : 'text-slate-200/85 ring-1 ring-white/10',
+                  : isStuck
+                    ? 'bg-rose-950/75 text-rose-100 ring-1 ring-rose-400/50'
+                    : 'text-slate-200/85 ring-1 ring-white/10',
             ].join(' ')}
           >
             {feedback
               ? feedback.message
               : highlightedCard
                 ? highlightedCard.kind === 'target'
-                  ? `Carta de ${iconLabel} (${highlightedCard.targetValue}) — colócala en un espacio vacío.`
-                  : `Carta (${formatCardLabel(highlightedCard)}) — apílala en su pila objetivo o sobre otra igual.`
-                : `Sube las cartas de ${iconLabel} arriba y apila las operaciones con el mismo resultado.`}
+                  ? `Carta de ${iconLabel} (${highlightedCard.targetValue}) — colócala en un espacio vacío de arriba o en una columna vacía.`
+                  : `Carta (${formatCardLabel(highlightedCard)}) — apílala en su pila objetivo o sobre otra igual${state.bonusColumnUnlocked ? ', o llévala a la columna extra vacía' : ''}. ${emptyColumnRule}`
+                : isStuck
+                  ? 'Sin movimientos disponibles: deshaz una jugada o empieza otra partida.'
+                  : `Sube las cartas de ${iconLabel} arriba y apila las operaciones con el mismo resultado. ${emptyColumnRule}`}
           </div>
         </div>
 
@@ -128,6 +165,8 @@ export function Board({
           <StockPile
             stockCount={state.stock.length}
             waste={state.waste}
+            drawCount={state.drawCount}
+            recyclesLeft={state.recyclesLeft}
             theme={theme}
             canRecycle={canRecycleStock(state)}
             isWasteSelected={isSameSource(selectedSource, { type: 'waste' })}
@@ -136,36 +175,58 @@ export function Board({
           />
         </section>
 
-        {/* Middle Row: 5 Foundation Slots (always 5 columns side-by-side) */}
+        {/* Middle Row: foundation spaces (last one may be the locked bonus space), same grid as the columns below */}
         <section aria-label="Espacios objetivo" className="pt-1.5 sm:pt-2">
-          <div className="grid grid-cols-5 items-start justify-items-center gap-1.5 sm:gap-4">
-            {state.foundations.map((slot, slotIdx) => (
-              <EquationSlot
-                key={slotIdx}
-                slotIndex={slotIdx}
-                slot={slot}
-                theme={theme}
-                selectedCard={highlightedCard}
-                isError={feedback?.type === 'error' && feedback.slotIndex === slotIdx}
-                onSelect={onSelectFoundation}
-              />
-            ))}
+          <div
+            style={gridColumns(columnCount)}
+            className="grid items-start justify-items-center gap-(--grid-gap)"
+          >
+            {state.foundations.map((slot, slotIdx) => {
+              const isBonus = isBonusSlot(state, slotIdx)
+              return (
+                <div key={slotIdx} className="flex w-full justify-center">
+                  <EquationSlot
+                    slotIndex={slotIdx}
+                    slot={slot}
+                    theme={theme}
+                    acceptsSource={
+                      activeSource !== null && canPlaceOnFoundation(state, activeSource, slotIdx)
+                    }
+                    isBonus={isBonus}
+                    isLocked={isBonus && !state.bonusSlotUnlocked}
+                    isError={feedback?.type === 'error' && feedback.slotIndex === slotIdx}
+                    onSelect={onSelectFoundation}
+                  />
+                </div>
+              )
+            })}
           </div>
         </section>
 
-        {/* Bottom Row: 5 Solitaire Tableau Columns (aligned directly below the 5 slots) */}
-        <section aria-label="Columnas de cartas" className="pt-0.5 pb-8 sm:pt-1">
-          <div className="grid grid-cols-5 items-start justify-items-center gap-1.5 sm:gap-4">
-            {state.tableau.map((column, colIdx) => (
-              <TableauColumn
-                key={colIdx}
-                columnIndex={colIdx}
-                cards={column}
-                theme={theme}
-                selectedSource={selectedSource}
-                onCardClick={(cardIdx) => onTableauClick(colIdx, cardIdx)}
-              />
-            ))}
+        {/* Bottom Row: tableau columns (the last one may be the locked bonus column) */}
+        <section aria-label="Columnas de cartas" className="pt-2 pb-8 sm:pt-3">
+          <div
+            style={gridColumns(columnCount)}
+            className="grid items-start justify-items-center gap-(--grid-gap)"
+          >
+            {state.tableau.map((column, colIdx) => {
+              const isBonus = isBonusColumn(state, colIdx)
+              return (
+                <TableauColumn
+                  key={colIdx}
+                  columnIndex={colIdx}
+                  cards={column}
+                  theme={theme}
+                  selectedSource={selectedSource}
+                  acceptsSource={
+                    activeSource !== null && canMoveToTableau(state, activeSource, colIdx)
+                  }
+                  isBonus={isBonus}
+                  isLocked={isBonus && !state.bonusColumnUnlocked}
+                  onCardClick={(cardIdx) => onTableauClick(colIdx, cardIdx)}
+                />
+              )
+            })}
           </div>
         </section>
       </main>
@@ -178,7 +239,7 @@ export function Board({
               <div
                 key={card.id}
                 style={{ zIndex: idx + 1 }}
-                className={idx === 0 ? '' : '-mt-[4.35rem] sm:-mt-[6.25rem]'}
+                className={idx === 0 ? '' : 'card-overlap'}
               >
                 <Card
                   card={card}
