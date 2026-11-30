@@ -1,0 +1,288 @@
+@import "tailwindcss";
+
+@layer base {
+  :root,
+  [data-theme='slate'] {
+    --table-bg:
+      radial-gradient(rgb(148 163 184 / 0.14) 1px, transparent 1px),
+      radial-gradient(circle at top center, #163a4f 0%, #0e2436 52%, #071522 100%);
+    --table-bg-size: 22px 22px, 100% 100%;
+    --hud-bg: rgb(7 21 34 / 0.72);
+    --hud-border: rgb(148 163 184 / 0.18);
+    --panel-bg: rgb(15 41 55 / 0.55);
+    --slot-bg: rgb(7 21 34 / 0.48);
+    --slot-border: rgb(148 163 184 / 0.25);
+    --slot-icon: rgb(148 163 184 / 0.45);
+    --card-surface: #fffdf8;
+    --card-border: #d6d3d1;
+    --card-bottom-edge: #a8a29e;
+    --card-inner-frame: rgb(180 83 9 / 0.14);
+    --target-accent: #d97706;
+    --target-divider: #f59e0b;
+    --pill-bg: #fef3c7;
+    --pill-text: #92400e;
+    --pill-border: #f59e0b;
+    --revealed-result: #4f46e5;
+  }
+
+  [data-theme='botanical'] {
+    --table-bg:
+      repeating-linear-gradient(
+        45deg,
+        rgb(255 251 235 / 0.02) 0px,
+        rgb(255 251 235 / 0.02) 1px,
+        transparent 1px,
+        transparent 10px
+      ),
+      radial-gradient(circle at top center, #274738 0%, #1a3328 54%, #0f2019 100%);
+    --table-bg-size: 100% 100%, 100% 100%;
+    --hud-bg: rgb(15 32 25 / 0.78);
+    --hud-border: rgb(217 179 130 / 0.2);
+    --panel-bg: rgb(26 51 40 / 0.62);
+    --slot-bg: rgb(12 27 20 / 0.52);
+    --slot-border: rgb(217 179 130 / 0.26);
+    --slot-icon: rgb(217 179 130 / 0.45);
+    --card-surface: #faf5ea;
+    --card-border: #d6cbb8;
+    --card-bottom-edge: #b09f84;
+    --card-inner-frame: rgb(127 29 45 / 0.16);
+    --target-accent: #9f1239;
+    --target-divider: #b45309;
+    --pill-bg: #881337;
+    --pill-text: #fef3c7;
+    --pill-border: #d97706;
+    --revealed-result: #9f1239;
+  }
+
+  [data-theme='arcade'] {
+    --table-bg:
+      repeating-linear-gradient(
+        0deg,
+        rgb(255 255 255 / 0.03) 0px,
+        rgb(255 255 255 / 0.03) 1px,
+        transparent 1px,
+        transparent 4px
+      ),
+      radial-gradient(circle at 20% 15%, rgb(217 70 239 / 0.22) 0%, transparent 45%),
+      radial-gradient(circle at 80% 25%, rgb(6 182 212 / 0.22) 0%, transparent 48%),
+      radial-gradient(circle at top center, #1b1538 0%, #100e26 55%, #070812 100%);
+    --table-bg-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    --hud-bg: rgb(11 10 28 / 0.82);
+    --hud-border: rgb(34 211 238 / 0.25);
+    --panel-bg: rgb(23 18 48 / 0.7);
+    --slot-bg: rgb(12 10 30 / 0.62);
+    --slot-border: rgb(34 211 238 / 0.35);
+    --slot-icon: rgb(34 211 238 / 0.55);
+    --card-surface: #ffffff;
+    --card-border: #cbd5e1;
+    --card-bottom-edge: #64748b;
+    --card-inner-frame: rgb(6 182 212 / 0.22);
+    --target-accent: #0891b2;
+    --target-divider: #d946ef;
+    --pill-bg: #0891b2;
+    --pill-text: #ffffff;
+    --pill-border: #67e8f9;
+    --revealed-result: #c026d3;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100svh;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background-color: #0b1e2d;
+    background-image: var(--table-bg);
+    background-size: var(--table-bg-size);
+    color: #f8fafc;
+    transition: background-color 220ms ease;
+  }
+
+  :where(button, a:any-link):focus-visible {
+    outline: 3px solid #fbbf24;
+    outline-offset: 3px;
+  }
+
+  dialog:modal:not(.Drawer) {
+    overscroll-behavior: contain;
+  }
+
+  dialog:not(.Drawer)::backdrop {
+    background: rgb(2 6 23 / 0.74);
+    backdrop-filter: blur(5px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+}
+
+/* Native <dialog> swipeable mobile navigation drawer */
+.Drawer {
+  --drawer-width: min(20rem, 82dvw, 100dvw - 24px);
+  --drawer-backdrop: 0;
+
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+
+.Drawer::backdrop {
+  background: #020617;
+  opacity: calc(var(--drawer-backdrop) * 0.62);
+}
+
+.Drawer-scroller {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--drawer-width) 100%;
+  overflow-x: scroll;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+.Drawer-scroller::-webkit-scrollbar,
+.Drawer-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .Drawer-scroller {
+    scroll-behavior: smooth;
+  }
+}
+
+.Drawer-scroller::after {
+  content: '';
+  scroll-snap-align: end;
+  scroll-initial-target: nearest;
+}
+
+.Drawer-sheet {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100svh;
+  overflow-y: auto;
+  scroll-snap-align: start;
+  scrollbar-width: none;
+  background-color: var(--hud-bg);
+  border-right: 1px solid var(--hud-border);
+  backdrop-filter: blur(14px);
+  color: #f8fafc;
+}
+
+@supports (animation-timeline: scroll()) {
+  .Drawer {
+    timeline-scope: --drawer-fade;
+    animation: fade-drawer-backdrop linear both;
+    animation-timeline: --drawer-fade;
+  }
+
+  .Drawer-scroller {
+    scroll-timeline: --drawer-fade x;
+  }
+
+  @property --drawer-backdrop {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @keyframes fade-drawer-backdrop {
+    0% {
+      --drawer-backdrop: 1;
+    }
+    100% {
+      --drawer-backdrop: 0;
+    }
+  }
+}
+
+/* Theme 1 (Pizarra): Deep navy with refined golden geometric motif */
+.card-back-slate {
+  background-color: #173152;
+  background-image:
+    radial-gradient(circle at center, rgb(251 191 36 / 0.28) 1.5px, transparent 1.5px),
+    linear-gradient(45deg, rgb(251 191 36 / 0.1) 25%, transparent 25%, transparent 75%, rgb(251 191 36 / 0.1) 75%),
+    linear-gradient(135deg, #1d3e66 0%, #0f223a 100%);
+  background-size: 14px 14px, 14px 14px, 100% 100%;
+  border-color: rgb(253 230 138 / 0.7);
+  box-shadow:
+    inset 0 0 0 4px rgb(15 34 58 / 0.85),
+    inset 0 0 0 5px rgb(251 191 36 / 0.45),
+    0 6px 14px rgb(0 0 0 / 0.32);
+}
+
+/* Theme 2 (Colección): Classic burgundy wine with antique gold trellis */
+.card-back-botanical {
+  background-color: #6b1525;
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgb(245 196 112 / 0.16) 0px,
+      rgb(245 196 112 / 0.16) 1px,
+      transparent 1px,
+      transparent 9px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgb(245 196 112 / 0.16) 0px,
+      rgb(245 196 112 / 0.16) 1px,
+      transparent 1px,
+      transparent 9px
+    ),
+    linear-gradient(145deg, #831c2f 0%, #4d0e1a 100%);
+  border-color: #f3e8d2;
+  box-shadow:
+    inset 0 0 0 4px rgb(77 14 26 / 0.85),
+    inset 0 0 0 5px rgb(245 196 112 / 0.55),
+    0 6px 14px rgb(0 0 0 / 0.35);
+}
+
+/* Theme 3 (Retro tipo Balatro): Neon cyan & magenta synth grid on deep indigo */
+.card-back-arcade {
+  background-color: #1e1645;
+  background-image:
+    linear-gradient(60deg, rgb(34 211 238 / 0.22) 25%, transparent 25.5%, transparent 75%, rgb(34 211 238 / 0.22) 75%),
+    linear-gradient(120deg, rgb(217 70 239 / 0.2) 25%, transparent 25.5%, transparent 75%, rgb(217 70 239 / 0.2) 75%),
+    linear-gradient(150deg, #271b5c 0%, #120d2e 100%);
+  background-size: 16px 28px, 16px 28px, 100% 100%;
+  border-color: #67e8f9;
+  box-shadow:
+    inset 0 0 0 3px #120d2e,
+    inset 0 0 0 5px rgb(232 121 249 / 0.65),
+    0 0 14px rgb(34 211 238 / 0.28),
+    0 6px 14px rgb(0 0 0 / 0.45);
+}
+
+[data-theme='arcade'] .paper-card {
+  box-shadow:
+    0 5px 0 rgb(15 23 42 / 0.65),
+    0 0 18px rgb(34 211 238 / 0.14);
+}
+
+.paper-card {
+  background-color: var(--card-surface);
+  border-color: var(--card-border);
+  border-bottom-color: var(--card-bottom-edge);
+}
+
+.paper-card-inner {
+  border-color: var(--card-inner-frame);
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.animate-shake {
+  animation: shake 0.35s ease-in-out;
+}
