@@ -52,7 +52,7 @@ export function StockPile({
           : 'Mazo vacío'
 
   return (
-    <div className="flex w-full items-end justify-end gap-2 sm:gap-5">
+    <div className="flex w-full items-end justify-end gap-2 sm:gap-[calc(var(--card-u)*1.25)]">
       {/* Waste: last cards cascaded, top one playable */}
       <div className="flex flex-col items-center gap-1">
         {visibleWaste.length > 0 ? (
@@ -123,7 +123,7 @@ export function StockPile({
               : undefined
           }
           className={[
-            'relative flex h-(--card-h) w-(--card-w) flex-col items-center justify-center gap-1 rounded-lg border-2 px-0.5 text-center transition-all sm:rounded-xl',
+            'relative flex h-(--card-h) w-(--card-w) flex-col items-center justify-center gap-1 rounded-lg border-2 px-0.5 text-center transition sm:rounded-xl',
             stockCount > 0
               ? [getCardBackClass(theme), 'cursor-pointer hover:-translate-y-0.5'].join(' ')
               : canRecycle
@@ -136,7 +136,7 @@ export function StockPile({
               <TargetIcon
                 theme={theme}
                 muted
-                className="h-5 w-5 text-amber-200/60 sm:h-7 sm:w-7"
+                className="h-5 w-5 text-amber-200/60 sm:size-[calc(var(--card-u)*1.75)]"
               />
               <span className="rounded-full bg-slate-950/75 px-2 py-0.5 text-[11px] font-extrabold text-amber-200 shadow ring-1 ring-amber-300/30 sm:px-2.5 sm:text-xs">
                 {stockCount}

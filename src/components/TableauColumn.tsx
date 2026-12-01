@@ -69,7 +69,7 @@ export function TableauColumn({
             : undefined
         }
         className={[
-          'flex h-(--card-h) w-(--card-w) max-w-full items-center justify-center rounded-lg border-2 border-dashed text-[10px] font-semibold transition-all sm:rounded-xl sm:text-xs',
+          'flex h-(--card-h) w-(--card-w) max-w-full items-center justify-center rounded-lg border-2 border-dashed text-[10px] font-semibold transition sm:rounded-xl sm:text-xs',
           isTarget
             ? 'scale-105 cursor-pointer border-amber-300 bg-amber-300/20 text-amber-100 ring-2 ring-amber-300/45 sm:ring-4'
             : acceptsSource
@@ -93,7 +93,7 @@ export function TableauColumn({
     <div
       ref={setNodeRef}
       className={[
-        'relative flex w-full flex-col items-center rounded-xl transition-all sm:rounded-2xl sm:p-0.5',
+        'relative flex w-full flex-col items-center rounded-xl transition sm:rounded-2xl sm:p-0.5',
         isTarget
           ? 'ring-2 ring-amber-300/65 sm:ring-4'
           : acceptsSource

@@ -63,10 +63,10 @@ export function Card({
           muted
           className={
             theme === 'arcade'
-              ? 'h-5 w-5 text-cyan-300/70 sm:h-7 sm:w-7'
+              ? 'h-5 w-5 text-cyan-300/70 sm:size-[calc(var(--card-u)*1.75)]'
               : theme === 'botanical'
-                ? 'h-5 w-5 text-amber-200/50 sm:h-7 sm:w-7'
-                : 'h-5 w-5 text-amber-300/45 sm:h-7 sm:w-7'
+                ? 'h-5 w-5 text-amber-200/50 sm:size-[calc(var(--card-u)*1.75)]'
+                : 'h-5 w-5 text-amber-300/45 sm:size-[calc(var(--card-u)*1.75)]'
           }
         />
       </div>
@@ -74,7 +74,7 @@ export function Card({
   }
 
   const baseClasses = [
-    'paper-card relative flex h-(--card-h) w-(--card-w) max-w-full select-none flex-col items-center justify-center rounded-lg border border-b-[3px] px-1 py-1 text-slate-900 transition-all duration-150 sm:rounded-xl sm:border-b-4 sm:px-2.5 sm:py-2',
+    'paper-card relative flex h-(--card-h) w-(--card-w) max-w-full select-none flex-col items-center justify-center rounded-lg border border-b-[3px] px-1 py-1 text-slate-900 transition duration-150 sm:rounded-xl sm:border-b-4 sm:px-[calc(var(--card-u)*0.625)] sm:py-[calc(var(--card-u)*0.5)]',
     isOverlay
       ? 'rotate-2 scale-105 cursor-grabbing border-amber-400 border-b-amber-500 shadow-2xl ring-2 ring-amber-300/65 sm:ring-4'
       : selected
@@ -103,9 +103,9 @@ export function Card({
           <div
             aria-hidden="true"
             style={{ color: 'var(--target-accent)' }}
-            className="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-1 whitespace-nowrap rounded-t-[7px] border-b border-stone-300/80 bg-stone-100/95 px-0.5 py-0.5 text-[10px] leading-none font-extrabold tabular-nums sm:rounded-t-[10px] sm:px-1.5 sm:text-xs"
+            className="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-1 whitespace-nowrap rounded-t-[7px] border-b border-stone-300/80 bg-stone-100/95 px-0.5 py-0.5 text-[10px] leading-none font-extrabold tabular-nums sm:rounded-t-[10px] sm:px-[calc(var(--card-u)*0.375)] sm:text-[calc(var(--card-u)*0.75)]"
           >
-            <TargetIcon theme={theme} className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <TargetIcon theme={theme} className="h-3 w-3 sm:size-[calc(var(--card-u)*0.875)]" />
             <span>{card.targetValue}</span>
             <span className="opacity-75">
               {progress}/{card.requiredCards}
@@ -116,13 +116,13 @@ export function Card({
         <div className="relative z-10 flex h-full w-full flex-col items-center justify-between py-0.5 tabular-nums">
           <span
             style={{ color: 'var(--target-accent)' }}
-            className="text-[10px] leading-none font-extrabold tracking-wide sm:text-[11px]"
+            className="text-[10px] leading-none font-extrabold tracking-wide sm:text-[calc(var(--card-u)*0.6875)]"
           >
             {progress}/{card.requiredCards}
           </span>
 
           <span style={{ color: 'var(--target-accent)' }}>
-            <TargetIcon theme={theme} className="h-7 w-7 sm:h-11 sm:w-11" />
+            <TargetIcon theme={theme} className="h-7 w-7 sm:size-[calc(var(--card-u)*2.75)]" />
           </span>
 
           <div
@@ -132,7 +132,7 @@ export function Card({
 
           <span
             style={{ color: 'var(--target-accent)' }}
-            className="w-full pr-0.5 text-right text-lg leading-none font-black sm:pr-1 sm:text-[1.75rem]"
+            className="w-full pr-0.5 text-right text-lg leading-none font-black sm:pr-[calc(var(--card-u)*0.25)] sm:text-[calc(var(--card-u)*1.75)]"
           >
             {card.targetValue}
           </span>
@@ -169,7 +169,7 @@ export function Card({
       {showCascadeHeader && (
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-px whitespace-nowrap rounded-t-[7px] border-b border-stone-300/80 bg-stone-100/95 px-0.5 py-0.5 text-[10px] leading-none font-extrabold text-slate-800 tabular-nums sm:gap-1 sm:rounded-t-[10px] sm:px-1.5 sm:text-xs"
+          className="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-px whitespace-nowrap rounded-t-[7px] border-b border-stone-300/80 bg-stone-100/95 px-0.5 py-0.5 text-[10px] leading-none font-extrabold text-slate-800 tabular-nums sm:gap-[calc(var(--card-u)*0.25)] sm:rounded-t-[10px] sm:px-[calc(var(--card-u)*0.375)] sm:text-[calc(var(--card-u)*0.75)]"
         >
           <span>{a}</span>
           <span className={opColorClass}>{op}</span>
@@ -178,22 +178,22 @@ export function Card({
       )}
 
       <div className="relative z-10 flex w-full flex-col items-center tabular-nums">
-        <div className="grid w-full grid-cols-[0.7rem_1fr] items-baseline gap-x-0.5 px-0.5 text-right text-sm leading-tight font-extrabold text-slate-900 sm:grid-cols-[1.15rem_1fr] sm:text-[1.7rem]">
+        <div className="grid w-full grid-cols-[0.7rem_1fr] items-baseline gap-x-0.5 px-0.5 text-right text-sm leading-tight font-extrabold text-slate-900 sm:grid-cols-[calc(var(--card-u)*1.15)_1fr] sm:text-[calc(var(--card-u)*1.7)]">
           <span aria-hidden="true" />
           <span>{a}</span>
-          <span className={`text-center text-xs font-black sm:text-2xl ${opColorClass}`}>
+          <span className={`text-center text-xs font-black sm:text-[calc(var(--card-u)*1.5)] ${opColorClass}`}>
             {op}
           </span>
           <span>{b}</span>
         </div>
 
-        <div className="mt-1 w-full border-t-2 border-slate-800/80 sm:mt-1.5" />
+        <div className="mt-1 w-full border-t-2 border-slate-800/80 sm:mt-[calc(var(--card-u)*0.375)]" />
 
-        <div className="mt-0.5 flex h-5 w-full items-center justify-end pr-0.5 sm:mt-1 sm:h-7">
+        <div className="mt-0.5 flex h-5 w-full items-center justify-end pr-0.5 sm:mt-[calc(var(--card-u)*0.25)] sm:h-[calc(var(--card-u)*1.75)]">
           {card.resultRevealed && (
             <span
               style={{ color: 'var(--revealed-result)' }}
-              className="text-sm leading-none font-black sm:text-[1.65rem]"
+              className="text-sm leading-none font-black sm:text-[calc(var(--card-u)*1.65)]"
             >
               {card.value}
             </span>

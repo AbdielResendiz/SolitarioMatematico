@@ -18,11 +18,11 @@ export function BonusPlaceholder({ label, badge, onClick }: BonusPlaceholderProp
       onClick={onClick}
       aria-label={label}
       style={{ backgroundColor: 'var(--slot-bg)', borderColor: 'var(--slot-border)' }}
-      className="group relative flex h-(--card-h) w-(--card-w) max-w-full cursor-pointer items-center justify-center rounded-lg border-2 border-dashed transition-all hover:border-amber-300/70 hover:bg-amber-300/10 sm:rounded-xl"
+      className="group relative flex h-(--card-h) w-(--card-w) max-w-full cursor-pointer items-center justify-center rounded-lg border-2 border-dashed transition hover:border-amber-300/70 hover:bg-amber-300/10 sm:rounded-xl"
     >
       <span
         aria-hidden="true"
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-300/15 text-2xl leading-none font-light text-amber-200 ring-1 ring-amber-300/40 transition-colors group-hover:bg-amber-300/25 sm:h-12 sm:w-12 sm:text-4xl"
+        className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-300/15 text-2xl leading-none font-light text-amber-200 ring-1 ring-amber-300/40 transition-colors group-hover:bg-amber-300/25 sm:size-[calc(var(--card-u)*3)] sm:text-[calc(var(--card-u)*2.25)]"
       >
         +
       </span>

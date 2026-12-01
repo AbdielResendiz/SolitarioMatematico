@@ -8,7 +8,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import {
   canMoveToTableau,
   canPlaceOnFoundation,
@@ -19,6 +19,7 @@ import {
   type CardSource,
   type GameState,
 } from '../engine'
+import { useFitBoard } from '../hooks/useFitBoard'
 import { formatCardLabel, isSameSource, type GameFeedback } from '../hooks/useGame'
 import { THEMES, type ThemeId } from '../theme'
 import { Card, type DragCardData } from './Card'
@@ -71,6 +72,8 @@ export function Board({
   onDrawOrRecycle,
 }: BoardProps) {
   const [activeDrag, setActiveDrag] = useState<DragCardData | null>(null)
+  const tableauRef = useRef<HTMLElement>(null)
+  useFitBoard(tableauRef, state)
   const iconLabel = THEMES[theme].iconName
 
   const sensors = useSensors(
@@ -125,9 +128,10 @@ export function Board({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <main className="mx-auto flex w-full max-w-[42rem] flex-1 flex-col gap-3.5 px-(--board-pad) py-3 sm:gap-5 sm:py-6">
+      {/* From lg up, stock and waste move to a right-hand rail so the board is shorter */}
+      <main className="mx-auto flex w-full max-w-[42rem] flex-1 flex-col gap-3.5 px-(--board-pad) py-3 sm:gap-4 sm:py-4 lg:grid lg:max-w-[64rem] lg:grid-cols-[auto_auto] lg:content-start lg:justify-center lg:gap-x-[calc(var(--card-u)*3)]">
         {/* Status / Feedback live region */}
-        <div className="min-h-8">
+        <div className="min-h-8 sm:min-h-14 lg:col-span-2">
           <div
             aria-live="polite"
             style={!feedback && !highlightedCard && !isStuck ? { backgroundColor: 'var(--panel-bg)' } : undefined}
@@ -159,7 +163,10 @@ export function Board({
         </div>
 
         {/* Top Row: Waste + Stock */}
-        <section aria-label="Mazo y descarte">
+        <section
+          aria-label="Mazo y descarte"
+          className="lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:pt-2"
+        >
           <StockPile
             stockCount={state.stock.length}
             waste={state.waste}
@@ -174,7 +181,10 @@ export function Board({
         </section>
 
         {/* Middle Row: foundation spaces (last one may be the locked bonus space), same grid as the columns below */}
-        <section aria-label="Espacios objetivo" className="pt-1.5 sm:pt-2">
+        <section
+          aria-label="Espacios objetivo"
+          className="pt-1.5 sm:pt-2 lg:col-start-1 lg:row-start-2"
+        >
           <div
             style={gridColumns(columnCount)}
             className="grid items-start justify-items-center gap-(--grid-gap)"
@@ -201,8 +211,14 @@ export function Board({
           </div>
         </section>
 
-        {/* Bottom Row: tableau columns (the last one may be the locked bonus column) */}
-        <section aria-label="Columnas de cartas" className="pt-2 pb-8 sm:pt-3">
+        {/* Bottom Row: tableau columns (the last one may be the locked bonus column).
+            On desktop its min height reserves room for a usual column, so cards keep their size
+            during play and only shrink (useFitBoard) once a column grows past it. */}
+        <section
+          ref={tableauRef}
+          aria-label="Columnas de cartas"
+          className="pt-2 pb-8 sm:min-h-[calc(var(--card-u)*26)] sm:pt-3 sm:pb-0 lg:col-start-1 lg:row-start-3"
+        >
           <div
             style={gridColumns(columnCount)}
             className="grid items-start justify-items-center gap-(--grid-gap)"

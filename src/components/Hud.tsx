@@ -146,7 +146,7 @@ export function Hud({
         style={{ backgroundColor: 'var(--hud-bg)', borderColor: 'var(--hud-border)' }}
         className="w-full border-b backdrop-blur-md"
       >
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3 xl:max-w-7xl">
           {/* Brand */}
           <div className="flex min-w-0 items-center gap-2">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-400/15 text-amber-300 ring-1 ring-amber-300/30 sm:h-10 sm:w-10 sm:rounded-xl">
@@ -156,7 +156,7 @@ export function Hud({
               <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-xl">
                 Solitario Matemático
               </h1>
-              <p className="hidden text-xs text-slate-300/80 md:block">
+              <p className="hidden text-xs text-slate-300/80 xl:block">
                 Sube cartas objetivo y apila operaciones con el mismo resultado
               </p>
             </div>

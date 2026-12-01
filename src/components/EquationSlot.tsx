@@ -69,7 +69,7 @@ export function EquationSlot({
             borderColor: isError || invitesTarget ? undefined : 'var(--slot-border)',
           }}
           className={[
-            'flex h-(--card-h) w-(--card-w) max-w-full select-none flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed px-2 transition-all duration-150 sm:gap-2 sm:rounded-xl sm:px-3',
+            'flex h-(--card-h) w-(--card-w) max-w-full select-none flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed px-2 transition duration-150 sm:gap-[calc(var(--card-u)*0.5)] sm:rounded-xl sm:px-[calc(var(--card-u)*0.75)]',
             isError
               ? 'animate-shake cursor-pointer border-rose-400 bg-rose-950/50'
               : isOver && acceptsSource
@@ -83,7 +83,7 @@ export function EquationSlot({
             style={{ color: invitesTarget ? '#fcd34d' : 'var(--slot-icon)' }}
             className="transition-colors"
           >
-            <TargetIcon theme={theme} muted={!invitesTarget} className="h-7 w-7 sm:h-11 sm:w-11" />
+            <TargetIcon theme={theme} muted={!invitesTarget} className="h-7 w-7 sm:size-[calc(var(--card-u)*2.75)]" />
           </span>
           <div
             aria-hidden="true"
@@ -132,7 +132,7 @@ export function EquationSlot({
         onClick={() => onSelect(slotIndex)}
         aria-label={accessibleName}
         className={[
-          'paper-card relative flex h-(--card-h) w-full select-none flex-col items-center justify-between rounded-lg border border-b-[3px] px-1 py-1 text-slate-900 shadow-[0_4px_12px_rgba(0,0,0,0.26)] tabular-nums transition-all duration-150 sm:rounded-xl sm:border-b-4 sm:px-2.5 sm:py-2 sm:shadow-[0_6px_16px_rgba(0,0,0,0.28)]',
+          'paper-card relative flex h-(--card-h) w-full select-none flex-col items-center justify-between rounded-lg border border-b-[3px] px-1 py-1 text-slate-900 shadow-[0_4px_12px_rgba(0,0,0,0.26)] tabular-nums transition duration-150 sm:rounded-xl sm:border-b-4 sm:px-[calc(var(--card-u)*0.625)] sm:py-[calc(var(--card-u)*0.5)] sm:shadow-[0_6px_16px_rgba(0,0,0,0.28)]',
           isError
             ? 'animate-shake cursor-pointer border-rose-400 border-b-rose-500 ring-2 ring-rose-400/60'
             : isOver && acceptsSource
@@ -151,23 +151,23 @@ export function EquationSlot({
         />
 
         {latestOp ? (
-          <div className="relative z-10 flex h-full w-full flex-col items-center justify-center pt-0.5 sm:pt-1">
-            <div className="grid w-full grid-cols-[0.7rem_1fr] items-baseline gap-x-0.5 px-0.5 text-right text-sm leading-tight font-extrabold text-slate-900 sm:grid-cols-[1.15rem_1fr] sm:text-[1.7rem]">
+          <div className="relative z-10 flex h-full w-full flex-col items-center justify-center pt-0.5 sm:pt-[calc(var(--card-u)*0.25)]">
+            <div className="grid w-full grid-cols-[0.7rem_1fr] items-baseline gap-x-0.5 px-0.5 text-right text-sm leading-tight font-extrabold text-slate-900 sm:grid-cols-[calc(var(--card-u)*1.15)_1fr] sm:text-[calc(var(--card-u)*1.7)]">
               <span aria-hidden="true" />
               <span>{latestOp.expression.a}</span>
               <span
-                className={`text-center text-xs font-black sm:text-2xl ${getOperatorColorClass(latestOp.expression.op, theme)}`}
+                className={`text-center text-xs font-black sm:text-[calc(var(--card-u)*1.5)] ${getOperatorColorClass(latestOp.expression.op, theme)}`}
               >
                 {latestOp.expression.op}
               </span>
               <span>{latestOp.expression.b}</span>
             </div>
 
-            <div className="my-1 w-full border-t-2 border-slate-800/80 sm:my-1.5" />
+            <div className="my-1 w-full border-t-2 border-slate-800/80 sm:my-[calc(var(--card-u)*0.375)]" />
 
             <span
               style={{ color: 'var(--target-accent)' }}
-              className="w-full pr-0.5 text-right text-lg leading-none font-black sm:text-[1.75rem]"
+              className="w-full pr-0.5 text-right text-lg leading-none font-black sm:text-[calc(var(--card-u)*1.75)]"
             >
               {targetCard.targetValue}
             </span>
@@ -176,13 +176,13 @@ export function EquationSlot({
           <div className="relative z-10 flex h-full w-full flex-col items-center justify-between py-0.5">
             <span
               style={{ color: 'var(--target-accent)' }}
-              className="text-[10px] leading-none font-extrabold tracking-wide sm:text-[11px]"
+              className="text-[10px] leading-none font-extrabold tracking-wide sm:text-[calc(var(--card-u)*0.6875)]"
             >
               0/{targetCard.requiredCards}
             </span>
 
             <span style={{ color: 'var(--target-accent)' }}>
-              <TargetIcon theme={theme} className="h-7 w-7 sm:h-11 sm:w-11" />
+              <TargetIcon theme={theme} className="h-7 w-7 sm:size-[calc(var(--card-u)*2.75)]" />
             </span>
 
             <div
@@ -192,7 +192,7 @@ export function EquationSlot({
 
             <span
               style={{ color: 'var(--target-accent)' }}
-              className="w-full pr-0.5 text-right text-lg leading-none font-black sm:pr-1 sm:text-[1.75rem]"
+              className="w-full pr-0.5 text-right text-lg leading-none font-black sm:pr-[calc(var(--card-u)*0.25)] sm:text-[calc(var(--card-u)*1.75)]"
             >
               {targetCard.targetValue}
             </span>

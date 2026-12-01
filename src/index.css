@@ -106,15 +106,28 @@
     --fan-dx: 0.375rem;
   }
 
+  /*
+   * From `sm` up, the whole card geometry (and the text inside cards, via `calc(var(--card-u) * n)`)
+   * is expressed in `--card-u`, so one value scales the board. 1rem gives the full-size 6×9rem cards;
+   * `useFitBoard` lowers it on short desktop windows so the board fits without vertical scroll.
+   */
   @media (min-width: 40rem) {
     :root {
+      --card-u: 1rem;
       --board-pad: 1rem;
-      --grid-gap: 0.75rem;
-      --card-max-w: 6rem;
-      --card-h: 9rem;
-      --card-peek: 2.75rem;
-      --card-peek-down: 2rem;
-      --fan-dx: 0.5rem;
+      --grid-gap: calc(var(--card-u) * 0.75);
+      --card-max-w: calc(var(--card-u) * 6);
+      --card-h: calc(var(--card-u) * 9);
+      --card-peek: calc(var(--card-u) * 2.75);
+      --card-peek-down: calc(var(--card-u) * 2);
+      --fan-dx: calc(var(--card-u) * 0.5);
+    }
+  }
+
+  /* Wide screens: the board hugs its cards (see Board), so give the columns a bit more air */
+  @media (min-width: 64rem) {
+    :root {
+      --grid-gap: calc(var(--card-u) * 1.25);
     }
   }
 
