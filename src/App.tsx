@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Board } from './components/Board'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { Hud } from './components/Hud'
+import { IosInstallDialog } from './components/IosInstallDialog'
 import { NoMovesDialog } from './components/NoMovesDialog'
 import { VictoryDialog } from './components/VictoryDialog'
 import {
@@ -17,7 +18,7 @@ import { loadSavedTheme, saveTheme, THEMES, type ThemeId } from './theme'
 
 export function App() {
   const [theme, setTheme] = useState<ThemeId>(() => loadSavedTheme())
-  const { canInstall, installApp } = usePwaInstall()
+  const { canInstall, installApp, isIosHelpOpen, closeIosHelp } = usePwaInstall()
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -92,6 +93,8 @@ export function App() {
         onSelectFoundation={(slotIdx) => tryPlaceOnFoundation(slotIdx)}
         onDrawOrRecycle={drawOrRecycle}
       />
+
+      <IosInstallDialog isOpen={isIosHelpOpen} onClose={closeIosHelp} />
 
       <NoMovesDialog
         isOpen={isNoMovesOpen}
